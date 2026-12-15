@@ -147,6 +147,16 @@ pre { white-space: pre-wrap; word-break: break-word; margin: 0; }
 button.tok.slot.filled { cursor: pointer; }
 button.tok.slot.filled:hover { border-color: var(--amber); text-decoration: line-through; text-decoration-color: rgba(255, 224, 168, 0.6); }
 .preview { font-size: 15px; }
+.snort.drop-target { border-color: var(--amber); box-shadow: 0 0 0 3px rgba(242, 163, 58, 0.25); }
+.tok.snap { animation: snap 0.45s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes snap { from { transform: scale(1.35); background: #5a4520; } to { transform: none; } }
+.tok { display: inline-block; }
+.drag-ghost {
+  position: fixed; left: 0; top: 0; z-index: 30; pointer-events: none;
+  padding: 6px 10px; border-radius: 4px; border: 1px solid var(--amber); background: #2c2617; color: #ffe0a8;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+}
+.tile { touch-action: manipulation; user-select: none; }
 
 /* Tile tray */
 .tray > * + * { margin-top: 10px; }

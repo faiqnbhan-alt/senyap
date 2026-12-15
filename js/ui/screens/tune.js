@@ -19,7 +19,7 @@ export function tokenOf(slot, value) {
 }
 
 /** The rule as one line of Snort, drawn as slots. Placed tiles in unlocked rules are buttons. */
-export function ruleLine(rule, { editable = false, onRemove = null, compact = false } = {}) {
+export function ruleLine(rule, { editable = false, onRemove = null, compact = false, snapped = null } = {}) {
   const tok = (text, cls = '') => h(`span.tok${cls ? `.${cls}` : ''}`, text);
   const slot = (s, fallback) => {
     const v = rule[s];
@@ -49,6 +49,7 @@ export function ruleLine(rule, { editable = false, onRemove = null, compact = fa
   ];
   const line = h(`div.snort${compact ? '.compact' : ''}`, { role: 'group', 'aria-label': t('tune.yourRule') });
   parts.forEach((p) => p && line.append(p, ' '));
+  if (snapped) line.querySelector(`[data-slot="${snapped}"]`)?.classList.add('snap');
   return line;
 }
 
@@ -80,9 +81,67 @@ export function tuneScreen(app, ctx, { wave = null } = {}) {
       draw();
     }
 
+    // Drag a tile onto the rule line to snap it into its slot (tap works too).
+    let drag = null;
+    let suppressClick = false;
+    function startDrag(ev, id, el) {
+      // Touch keeps scrolling the panel; on touch screens a tap places the tile.
+      if (ev.pointerType === 'touch' || (ev.button !== undefined && ev.button !== 0)) return;
+      drag = { id, x: ev.clientX, y: ev.clientY, el, ghost: null, pointerId: ev.pointerId };
+    }
+    function moveDrag(ev) {
+      if (!drag) return;
+      const dx = ev.clientX - drag.x;
+      const dy = ev.clientY - drag.y;
+      if (!drag.ghost && Math.hypot(dx, dy) > 8) {
+        drag.ghost = h('div.drag-ghost', h('code', tokenOf(TILES[drag.id].slot, TILES[drag.id].value)));
+        document.body.append(drag.ghost);
+        app.panel.querySelector('.snort')?.classList.add('drop-target');
+      }
+      if (drag.ghost) {
+        ev.preventDefault();
+        drag.ghost.style.transform = `translate(${ev.clientX + 6}px, ${ev.clientY + 6}px)`;
+      }
+    }
+    function endDrag(ev) {
+      if (!drag) return;
+      const d = drag;
+      drag = null;
+      if (!d.ghost) return;
+      d.ghost.remove();
+      const zone = app.panel.querySelector('.snort');
+      zone?.classList.remove('drop-target');
+      const r = zone?.getBoundingClientRect();
+      if (r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top - 20 && ev.clientY <= r.bottom + 20) {
+        const tile = TILES[d.id];
+        if (ctx.rule[tile.slot] !== tile.value) onTile(d.id);
+      }
+      // The click that follows a drag must not toggle the tile again.
+      suppressClick = true;
+      setTimeout(() => (suppressClick = false), 50);
+    }
+    const cancelDrag = () => {
+      if (drag?.ghost) drag.ghost.remove();
+      drag = null;
+    };
+    window.addEventListener('pointermove', moveDrag, { passive: false });
+    window.addEventListener('pointerup', endDrag);
+    window.addEventListener('pointercancel', cancelDrag);
+    const finish = (value) => {
+      cancelDrag();
+      window.removeEventListener('pointermove', moveDrag);
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', cancelDrag);
+      resolve(value);
+    };
+
+    let snapped = null;
     function onTile(id) {
+      if (suppressClick) return;
       const tile = TILES[id];
+      snapped = tile.slot;
       if (ctx.rule[tile.slot] === tile.value) {
+        snapped = null;
         update(removeSlot(ctx.rule, tile.slot), tile.slot === 'proto' && ctx.rule.dport ? t('tune.portNeedsProto') : '');
         return;
       }
@@ -144,7 +203,7 @@ export function tuneScreen(app, ctx, { wave = null } = {}) {
       const ruleBox = h(
         'section.rule-box',
         h('div.row-between', h('h3.label', t('tune.yourRule')), ctx.locked ? h('span.badge', t('tune.locked')) : h('span.rev', t('tune.revNote', ctx.rule.rev, rev))),
-        ruleLine(shown, { editable, onRemove }),
+        ruleLine(shown, { editable, onRemove, snapped }),
         editable ? h('p.hint', t('tune.every')) : null,
         message ? h('p.note', { role: 'status' }, message) : null
       );
@@ -164,7 +223,7 @@ export function tuneScreen(app, ctx, { wave = null } = {}) {
                 const placed = ctx.rule[tile.slot] === tile.value;
                 return h(
                   'button.tile',
-                  { type: 'button', 'aria-pressed': String(placed), 'data-tile': id, class: placed ? 'placed' : '', onclick: () => onTile(id) },
+                  { type: 'button', 'aria-pressed': String(placed), 'data-tile': id, class: placed ? 'placed' : '', onclick: () => onTile(id), onpointerdown: (ev) => startDrag(ev, id) },
                   h('code', tokenOf(tile.slot, tile.value)),
                   h('span.gloss', t(`tiles.${id}`))
                 );
@@ -195,7 +254,7 @@ export function tuneScreen(app, ctx, { wave = null } = {}) {
 
       const start = button(wave ? t('night.nextWave', wave) : t('tune.start'), () => {
         app.pendingGrant = null;
-        resolve('start');
+        finish('start');
       }, 'primary big', { 'data-testid': 'start-night', 'data-autofocus': '' });
 
       app.render(header, intel, note, grant, ruleBox, preview, tray, ...extras, h('div.actions', start));
