@@ -1,0 +1,12 @@
+# Course material is copyrighted (Cisco). Never commit it.
+*.pdf
+*.pptx
+Cybersecurity Week 9*
+
+node_modules/
+shots/
+test-results/
+playwright-report/
+*.log
+.DS_Store
+Thumbs.db

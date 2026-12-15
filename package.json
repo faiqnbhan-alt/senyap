@@ -1,0 +1,25 @@
+{
+  "name": "senyap",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "SENYAP: a browser game about the alert that never came.",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/",
+    "balance": "node tools/balance.mjs",
+    "shots": "node tools/shots.mjs",
+    "perf": "node tools/perf.mjs",
+    "serve": "node tools/serve.mjs",
+    "size": "node tools/size.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "playwright": "^1.66.0"
+  }
+}
