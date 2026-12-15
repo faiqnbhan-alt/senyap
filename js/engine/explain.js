@@ -21,6 +21,8 @@ export function nearMiss(events, rule, tray, tools = new Set()) {
   const baseAlerts = alertedSet(rule, events);
   const cands = [];
   for (const slot of SLOTS) {
+    // Removing the protocol would also drop a port tile: that is two changes, not one.
+    if (slot === 'proto' && rule.dport != null) continue;
     if (rule[slot] != null) cands.push({ kind: 'remove', slot, value: rule[slot], rule: removeSlot(rule, slot) });
   }
   for (const id of tray) {
@@ -33,6 +35,8 @@ export function nearMiss(events, rule, tray, tools = new Set()) {
   let best = null;
   for (const c of cands) {
     if (sameClauses(c.rule, rule)) continue;
+    const changed = SLOTS.filter((s) => (c.rule[s] ?? null) !== (rule[s] ?? null));
+    if (changed.length !== 1) continue;
     const res = playNight(events, c.rule, { tools });
     const gain = res.score - base.score;
     if (!best || gain > best.gain) best = { ...c, gain, res };

@@ -10,7 +10,7 @@ export const SCORE = {
   missed: -80, // attack that got through: no alert, closed by mistake, or never opened
   wrongEscalation: -30, // harmless ticket escalated
   perMinute: 2, // minutes left over, only if at least one attack was contained
-  lateContained: 50, // archive attack found by retrospective analysis and escalated
+  lateContained: 25, // archive attack found by retrospective analysis and escalated (the damage was already done)
 };
 
 /** What the attribute that a failed clause looked at actually was. */
@@ -37,7 +37,7 @@ export function reasonsFor(rule, e) {
  * night: { events, rule, detection (from detect), triage (Triage) }
  * Returns rows (one per event), the matrix, score parts and totals.
  */
-export function resolveNight({ events, rule, detection, triage }) {
+export function resolveNight({ events, rule, detection, triage, ruleOf = null }) {
   const ticketOfEvent = new Map();
   for (const t of triage.tickets) for (const a of t.alerts) if (a.origin !== 'archive') ticketOfEvent.set(a.eventId, t.id);
 
@@ -70,7 +70,7 @@ export function resolveNight({ events, rule, detection, triage }) {
       handling,
       contained: isContained,
       viaHids: detection.hidsEvent?.id === e.id,
-      reasons: cls === 'FN' || (cls === 'TP' && detection.hidsEvent?.id === e.id) ? reasonsFor(rule, e) : [],
+      reasons: cls === 'FN' || (cls === 'TP' && detection.hidsEvent?.id === e.id) ? reasonsFor(ruleOf ? ruleOf(e) : rule, e) : [],
       host: hostByIp(e.dst) && hostByIp(e.dst).role !== 'scanner' ? hostByIp(e.dst) : hostByIp(e.src),
     });
   }

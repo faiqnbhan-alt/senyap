@@ -140,6 +140,20 @@ test('near miss on night 2 names a single change that catches missed attacks', (
   assert.ok(nm);
   assert.ok(nm.caught >= 1);
   assert.equal(nm.change.kind, 'remove');
+  assert.notEqual(nm.change.slot, 'proto', 'removing tcp would also drop the port tile: not a single change');
+});
+
+test('near misses only ever change one clause', () => {
+  for (let i = 0; i < 25; i++) {
+    for (const n of [2, 3, 4]) {
+      const ev = campaignEvents(`nm-${i}`, n);
+      const nm = nearMiss(ev, RULE_HANDOVER, trayFor(n + 1));
+      if (!nm) continue;
+      const c = nm.change;
+      assert.ok(c.slot);
+      if (c.kind === 'remove') assert.ok(!(c.slot === 'proto' && RULE_HANDOVER.dport));
+    }
+  }
 });
 
 test('daily share line uses only class symbols, counts and score', () => {

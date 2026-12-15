@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>SENYAP: the alert that never came</title>
+  <meta name="description" content="A browser game about detection rules, false positives and the false negatives nobody hears.">
+  <meta name="theme-color" content="#0e1326">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="fonts/fraunces-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/atkinson-hyperlegible-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body data-phase="title">
+  <div id="app">
+    <header id="bar">
+      <span class="bar-word">SENYAP</span>
+      <span id="bar-title" class="bar-title"></span>
+      <span id="bar-info" class="bar-info" aria-live="polite"></span>
+      <nav id="bar-actions" class="bar-actions"></nav>
+    </header>
+    <main id="main">
+      <section id="stage" aria-hidden="true">
+        <canvas id="scene"></canvas>
+      </section>
+      <section id="panel" tabindex="-1"></section>
+    </main>
+  </div>
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <div id="sr" class="sr-only" aria-live="assertive"></div>
+  <dialog id="dialog"></dialog>
+  <noscript><p class="noscript">SENYAP needs JavaScript.</p></noscript>
+</body>
+</html>

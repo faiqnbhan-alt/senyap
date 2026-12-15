@@ -14,6 +14,18 @@ export const CLASSTYPES = {
   'not-suspicious': 3,
 };
 
+/** Descriptions from Snort's default classification.config, as printed in alerts. */
+export const CLASS_DESC = {
+  'trojan-activity': 'A Network Trojan was detected',
+  'policy-violation': 'Potential Corporate Privacy Violation',
+  'attempted-admin': 'Attempted Administrator Privilege Gain',
+  'bad-unknown': 'Potentially Bad Traffic',
+  'attempted-recon': 'Attempted Information Leak',
+  'misc-attack': 'Misc Attack',
+  'misc-activity': 'Misc activity',
+  'not-suspicious': 'Not Suspicious Traffic',
+};
+
 export const ACTIONS = ['alert', 'log', 'pass'];
 export const PROTOCOLS = ['ip', 'tcp', 'udp', 'icmp'];
 

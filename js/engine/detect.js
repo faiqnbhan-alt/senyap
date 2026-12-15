@@ -15,10 +15,12 @@ export function detect(events, rule, tools = new Set(), extra = {}) {
   const alerts = [];
   const nidsMatched = new Set();
   for (const e of events) {
-    // rule === null means no network detector at all.
-    if (rule && matches(rule, e)) {
+    // rule === null means no network detector at all. ruleOf lets night 6
+    // use the rule that was in force when each event happened.
+    const r = extra.ruleOf ? extra.ruleOf(e) : rule;
+    if (r && matches(r, e)) {
       nidsMatched.add(e.id);
-      alerts.push(alertFor(e, rule, 'nids'));
+      alerts.push(alertFor(e, r, 'nids'));
     }
   }
   // Wazuh agent (HIDS): once per night, the first attack the network rule
