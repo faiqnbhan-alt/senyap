@@ -185,7 +185,7 @@ export function tuneScreen(app, ctx, { wave = null } = {}) {
       const rev = ctx.committed && !sameClauses(ctx.committed, ctx.rule) ? ctx.committed.rev + 1 : ctx.rule.rev;
       const shown = { ...ctx.rule, rev };
       const header = wave
-        ? h('header.phase-head', h('p.kicker', t('night.wave', wave)), h('h2.display', t('night.editRule')))
+        ? h('header.phase-head', h('p.kicker', `${ctx.label} · ${t('night.wave', wave)}`), h('h2.display', t('night.editRule')))
         : h('header.phase-head', h('p.kicker', ctx.label), h('h2.display', ctx.name));
 
       const intel = wave
@@ -257,7 +257,7 @@ export function tuneScreen(app, ctx, { wave = null } = {}) {
         finish('start');
       }, 'primary big', { 'data-testid': 'start-night', 'data-autofocus': '' });
 
-      app.render(header, intel, note, grant, ruleBox, preview, tray, ...extras, h('div.actions', start));
+      app.render(header, intel, note, grant, ruleBox, preview, ...extras, tray, h('div.actions.sticky-start', start));
     }
 
     draw();

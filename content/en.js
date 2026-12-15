@@ -31,8 +31,8 @@ export default {
     copied: 'Copied',
     copyFailed: 'Copy failed. Select the text and copy it yourself.',
     nightLabel: (n) => `Night ${n}`,
-    endlessLabel: (n) => `Endless · night ${n}`,
-    dailyLabel: (d) => `Tonight’s shift · ${d}`,
+    endlessLabel: (n) => `Night ${n}`,
+    dailyLabel: (d) => d,
     saved: 'Progress saved.',
     reducedMotion: 'Reduced motion is on.',
     loading: 'Loading',
@@ -53,7 +53,7 @@ export default {
   },
 
   nights: {
-    n1: { name: 'First bell', brief: 'Kelip breaks into small offices through a backdoor that takes commands starting with the bytes KLP1. Tonight’s rule alerts on any KLP1 command coming in from outside.' },
+    n1: { name: 'First bell', brief: 'Kelip breaks into small offices through a backdoor that takes commands starting with the bytes KLP1. Tonight’s rule alerts on any TCP traffic from outside that contains the bytes KLP1.' },
     n2: { name: 'Senyap', brief: 'Kelip is still active. The previous shift tuned the rule to match its backdoor exactly: port 6200, short commands.' },
     n3: { name: 'Flood', brief: 'Kelip now also works from inside: one of our own workstations is sending KLP1 commands to its neighbours. Change control approved: the rule is yours to tune.' },
     n4: { name: 'Payday', brief: 'It is payday, so staff are shopping, paying and downloading: three times the usual traffic. Kelip is working at its usual pace.' },
@@ -68,14 +68,14 @@ export default {
     label: 'Handover note',
     n2: '“Our cleanest rule ever. On last night’s traffic it raises zero false alarms.” Change freeze tonight: run it as it is.',
     n1: 'This is the rule the office already runs. Tonight you watch and triage.',
-    unlocked: 'Change control approved. Tap a tile to place it; tap a placed tile to remove it.',
+    unlocked: 'Tap a tile, or drag it onto the rule, to add that clause. Tap a clause in the rule to remove it.',
   },
 
   tune: {
     yourRule: 'Your rule',
     locked: 'Locked tonight',
     tray: 'Clause tiles',
-    every: 'Every clause must match for the rule to fire. More tiles: fewer alerts. Fewer tiles: more alerts.',
+    every: 'Every clause must match for the rule to fire. Adding a tile can never raise more alerts; removing one can never raise fewer.',
     preview: (n) => `On last night’s traffic this rule would have raised ${plural(n, 'alert', 'alerts')}.`,
     previewNone: 'No earlier night on record.',
     previewWas: (n) => `(Last night’s rule raised ${n}.)`,
@@ -131,6 +131,7 @@ export default {
     skip: 'Skip to the queue',
     wave: (w) => `Wave ${w} of 3`,
     waveOver: (w, n) => `Wave ${w} is over: ${plural(n, 'alert', 'alerts')} so far. Kelip is reading your rule.`,
+    waveHint: 'Before the next wave, Kelip will change whatever your most specific clause depends on. You can keep the rule or change it.',
     keepRule: 'Keep the rule',
     editRule: 'Change the rule',
     nextWave: (w) => `Start wave ${w}`,
@@ -141,7 +142,7 @@ export default {
     minutes: (left, total) => `${left} of ${total} minutes left`,
     minutesShort: (left) => `${left} min left`,
     empty: 'The queue is empty.',
-    nearlyEmpty: 'A quiet night.',
+    nearlyEmpty: 'Very few alerts tonight. Few alerts is not the same as few attacks.',
     endShift: 'End shift: go to dawn',
     endShiftConfirm: (n) => `${plural(n, 'ticket is', 'tickets are')} still open and will stay unhandled. End the shift?`,
     outOfMinutes: 'Out of minutes. Tickets with no evidence stay unhandled.',
@@ -159,15 +160,27 @@ export default {
       shared: 'shared by correlation',
       noAgent: 'This device has no agent, so it sends no host logs.',
       nothing: 'No lines for this connection.',
-      encrypted: 'encrypted',
+      payloadBytes: 'payload bytes (first 48):',
+      transcript: 'transcript:',
+    },
+    evidenceWhat: {
+      session: 'who, when, how much; no content',
+      transaction: 'the requests and replies',
+      hostlog: 'what the host itself logged',
+      pcap: 'everything, raw bytes included',
     },
     needEvidence: 'Look at some evidence before you decide.',
+    verdictHint: 'Escalate hands it to Tier 2, who contain real attacks. Close marks it harmless.',
+    scoreKey: 'Each attack you contain +100 · each attack not contained −80 · each harmless ticket escalated −30 · each minute left +2 (only if you contained one)',
+    zeekNote: 'Zeek: session and transaction data cost half.',
+    aggregatedNote: (n) => `SIEM aggregation: ${n} alerts with the same rule, source and destination collapsed into this one ticket.`,
+    queueCount: (n, open) => `${plural(n, 'ticket', 'tickets')}, ${open} open`,
+    nextTicket: 'Next open ticket',
     escalate: 'Escalate',
     close: 'Close',
     tier2: 'Hand to Tier 2 (free, once a night)',
     backToQueue: 'Back to the queue',
-    alertLine: (a) => `${a.clock}  sid ${a.sid}  ${a.msg}`,
-    unusualNote: 'Baseline: this packet size is far outside the normal range. Unusual is not proof.',
+    unusualNote: 'Baseline: this packet size is outside the normal range (more than 2 standard deviations from recent traffic). Unusual is not proof.',
     linkedNote: (n) => `${plural(n, 'other ticket shares', 'other tickets share')} this source address.`,
     hidsNote: 'Raised by the host agent. The network rule did not fire on this traffic.',
     archiveNote: (label) => `From the archive (${label}). No alert fired that night.`,
@@ -178,7 +191,7 @@ export default {
     rightEscalate: (why) => `Real attack. ${why} Escalated: Tier 2 will contain it.`,
     rightClose: (why) => `Harmless. ${why}`,
     wrongEscalate: (why) => `That was harmless. ${why} Escalating it sends Tier 2 after nothing.`,
-    wrongClose: (why) => `That was a real attack. ${why} Closing it lets it through.`,
+    wrongClose: (why) => `That was a real attack. ${why} Closing it means nobody contains it.`,
     tier2: (v) => (v === 'escalate' ? 'Tier 2 found a real attack and escalated it.' : 'Tier 2 found it harmless and closed it.'),
     priority: 'It arrived marked priority 1. Priority tells you what to look at first, not whether it is real.',
   },
@@ -204,26 +217,28 @@ export default {
   },
 
   matched: {
-    // FP: why it matched; the rule worked as written.
-    trigger: 'It matched every clause, so the rule worked as written; the traffic was harmless.',
-    broad: 'It matched only because the rule is broad.',
+    // FP: why it matched; the rule worked as written (a benign trigger).
+    trigger: 'It matched every clause, so the rule worked as written; the traffic was still harmless.',
   },
 
   /** Which clause let an attack through. r = { slot, required, actual } */
   reason: (r) => {
+    // r.reversed: the rule's <> read this event the other way round, so its
+    // source stands in the rule's destination position and vice versa.
+    const way = r.reversed ? ' (read the way your rule watches, with source and destination swapped)' : '';
     switch (r.slot) {
       case 'proto': return `Your rule required protocol ${r.required}. This one used ${r.actual}.`;
       case 'src':
-        if (r.required.startsWith('!')) return `Your rule excluded the source ${r.required.slice(1)}. This one came from it.`;
-        return `Your rule required a source in ${r.required}. This one came from ${r.actual}${r.actual.startsWith('10.') ? ', inside our network' : ''}.`;
-      case 'dst': return `Your rule required a destination in ${r.required}. This one went to ${r.actual}.`;
+        if (r.required.startsWith('!')) return `Your rule excluded the source ${r.required.slice(1)}. This one came from it${way}.`;
+        return `Your rule required a source in ${r.required}. This one’s source was ${r.actual}${r.actual.startsWith('10.') ? ', inside our network' : ''}${way}.`;
+      case 'dst': return `Your rule required a destination in ${r.required}. This one’s destination was ${r.actual}${way}.`;
       case 'dir': return `Your rule only watched one direction (->). This one flowed the other way, ${r.actual}.`;
-      case 'dport': return `Your rule required port ${r.required}. This one used ${r.actual}.`;
+      case 'dport': return `Your rule required destination port ${r.required}. This one’s was ${r.actual}${way}.`;
       case 'content': return `Your rule required the content “${r.required}”. This one carried “${r.actual}”.`;
       case 'dsize':
-        if (r.required.startsWith('<')) return `Your rule required a payload smaller than ${r.required.slice(1)} bytes. This one carried ${r.actual}.`;
-        if (r.required.startsWith('>')) return `Your rule required a payload larger than ${r.required.slice(1)} bytes. This one carried ${r.actual}.`;
-        return `Your rule required a payload of exactly ${r.required} bytes. This one carried ${r.actual}.`;
+        if (r.required.startsWith('<')) return `Your rule required a payload smaller than ${r.required.slice(1)} bytes. This one carried ${r.actual} bytes.`;
+        if (r.required.startsWith('>')) return `Your rule required a payload larger than ${r.required.slice(1)} bytes. This one carried ${r.actual} bytes.`;
+        return `Your rule required a payload of exactly ${r.required} bytes. This one carried ${r.actual} bytes.`;
       default: return '';
     }
   },
@@ -250,11 +265,14 @@ export default {
       neverOpened: 'true positive, never opened',
       escalatedByMistake: 'escalated by mistake',
       closed: 'closed',
-      viaHids: 'caught by the host agent',
+      unopened: 'never opened',
+      escalatedWithAttack: 'escalated with an attack in the same ticket',
+      viaHids: 'raised by the host agent',
     },
     skip: 'Skip ahead',
     fnCard: (c) => `${c.clock} · ${c.src} → ${c.hostName} (${c.dst}) port ${c.dport}`,
-    fnStory: (c) => `Kelip got into ${c.hostName} at ${c.clock}. No bell rang.`,
+    fnStory: (c) => `Kelip got into ${c.hostName} at ${c.clock}. No bell rang. Its window is still dark this morning.`,
+    alertedButMissed: (n) => `But ${plural(n, 'attack that raised an alert was', 'attacks that raised an alert were')} not contained, because nobody escalated ${n === 1 ? 'it' : 'them'}. An alert only helps if someone acts on it.`,
     fnNoAgent: 'No host agent there either, so nothing else would have noticed.',
     noneMissed: 'Every attack tonight raised an alert.',
     quiet: (n) => `${plural(n, 'attack', 'attacks')} made no sound tonight. A quiet night proves nothing.`,
@@ -267,7 +285,7 @@ export default {
     heading: 'The night in numbers',
     contained: (n, of) => `Attacks contained: ${n} of ${of}`,
     late: (n) => `Archive attacks contained late: ${n}`,
-    missed: (n) => `Attacks that got through: ${n}`,
+    missed: (n) => `Attacks not contained: ${n}`,
     wrong: (n) => `Harmless tickets escalated: ${n}`,
     minutes: (n) => `Minutes left: ${n}`,
     noBonus: '(no minute bonus without a contained attack)',
@@ -276,12 +294,15 @@ export default {
     fpMinutes: (m) => `Minutes spent on false positives: ${m} of 60.`,
     fpr: (fp, tn) => `False positive rate = FP ÷ (FP + TN) = ${fp} ÷ ${fp + tn} = ${pct(fp + tn ? fp / (fp + tn) : null)}`,
     real: (tp, fp) => `Share of alerts that were real = TP ÷ (TP + FP) = ${tp} ÷ ${tp + fp} = ${pct(tp + fp ? tp / (tp + fp) : null)}`,
-    compareHead: 'The same rule over 30 ordinary nights from the archive:',
+    compareHead: 'The same rule over 30 simulated ordinary nights:',
     compare: (fpr, real) => `false positive rate ${pct(fpr)}, share of alerts real ${pct(real)}.`,
     baseRate: (same, fprNow, fprBefore, realNow, realBefore) =>
-      `${same ? `The false positive rate is about the same (${pct(fprNow)} tonight, ${pct(fprBefore)} on ordinary nights)` : `The false positive rate was ${pct(fprNow)} tonight and ${pct(fprBefore)} on ordinary nights`}. Harmless traffic tripled while attacks did not, so the share of alerts that were real went from ${pct(realBefore)} to ${pct(realNow)}. That is the base-rate effect: the rarer attacks are among events, the more of your alerts are false.`,
-    baseRateTight: (fprNow, missed) =>
-      `Your rule let almost no harmless traffic through (false positive rate ${pct(fprNow)}), so tripling the traffic changed little. The price was paid elsewhere: ${plural(missed, 'attack', 'attacks')} raised no alert.`,
+      `${same ? `The false positive rate is about the same (${pct(fprNow)} tonight, ${pct(fprBefore)} on ordinary nights)` : `The false positive rate was ${pct(fprNow)} tonight and ${pct(fprBefore)} on ordinary nights`}. Harmless traffic more than tripled while attacks did not, so the share of alerts that were real fell from ${pct(realBefore)} to ${pct(realNow)}. That is the base-rate effect: the rarer attacks are among events, the more of your alerts are false.${same ? '' : ' Part of the change also comes from the different false positive rate.'}`,
+    baseRateNoFall: (realNow, realBefore) =>
+      `Tonight’s share of alerts that were real (${pct(realNow)}) was not lower than on ordinary nights (${pct(realBefore)}). With only five attacks, one night is a small sample: on average, more harmless traffic at the same false positive rate means a smaller share of real alerts.`,
+    baseRateTight: (fprNow) =>
+      `Your rule raised alerts on almost no harmless traffic (false positive rate ${pct(fprNow)}), so tripling the traffic changed little.`,
+    tightPrice: (missed) => `The price was paid elsewhere: ${plural(missed, 'attack', 'attacks')} raised no alert.`,
     nearMiss: (c) => {
       const what = c.kind === 'remove' ? `without ${c.syntax}` : c.old ? `with ${c.syntax} instead of ${c.old}` : `with ${c.syntax} added`;
       const bits = [];
@@ -314,13 +335,13 @@ export default {
     zeek: { name: 'Zeek', desc: 'Session and transaction data cost half the minutes.' },
     wazuh: { name: 'Wazuh agent (HIDS)', desc: 'Once a night, the first attack your network rule misses on a host with an agent raises a host alert instead.' },
     aggregation: { name: 'SIEM aggregation', desc: 'Alerts with the same rule, source and destination collapse into one ticket with a count.' },
-    correlation: { name: 'SIEM correlation', desc: 'Tickets from the same source address are linked: evidence you pull on one shows on the others.' },
-    pulledpork: { name: 'PulledPork', desc: 'One extra clause tile arrives in your tray each night.' },
+    correlation: { name: 'SIEM correlation', desc: 'Tickets from the same source address are linked: pulling one type of evidence on a ticket pulls the same type for its linked tickets at no extra cost.' },
+    pulledpork: { name: 'PulledPork', desc: 'Each night’s rule update from PulledPork brings a newly published rule; you may borrow one of its clauses (one extra tile in your tray).' },
     baseline: { name: 'Baseline (statistical data)', desc: 'Marks alerts whose packet size is far outside the normal range. Unusual is not proof, and it is sometimes wrong.' },
-    archive: { name: 'Archive', desc: 'Once per run, replay your current rule over every past night to see what it would have caught.' },
+    archive: { name: 'Archive', desc: 'Once per run, replay your current rule over every past night to see what it would have alerted on.' },
     tier2: { name: 'Tier 2 on call', desc: 'Once a night, hand one ticket to a senior analyst at no minute cost.' },
     owned: 'Your tools',
-    granted: (syntax) => `PulledPork delivered a new tile: ${syntax}`,
+    granted: (syntax) => `Tonight’s PulledPork rule update included a clause you can borrow: ${syntax}`,
   },
 
   archive: {
@@ -328,7 +349,7 @@ export default {
     perNight: (label, found, attacks) => `${label}: ${plural(found, 'new match', 'new matches')}${attacks != null ? `, ${attacks} of them attacks` : ''}`,
     queued: (n) => `${plural(n, 'archive match is', 'archive matches are')} waiting at the bottom of tonight’s queue.`,
     none: 'No new matches in the archive.',
-    toolResult: (caught, extra) => `Over every past night, this rule would have caught ${plural(caught, 'attack', 'attacks')} that got through, and raised ${plural(extra, 'more false alarm', 'more false alarms')}.`,
+    toolResult: (caught, extra) => `Over every past night, this rule would have raised alerts on ${plural(caught, 'attack', 'attacks')} that raised none at the time, and ${plural(extra, 'more false alarm', 'more false alarms')}.`,
   },
 
   end: {
@@ -350,14 +371,15 @@ export default {
     heading: 'Tonight’s shift',
     share: 'Copy your result',
     already: 'You already played today’s shift. This replay will not change your recorded result.',
+    legend: '■ true positive  □ false positive  ● false negative  ○ true negative, then your score.',
   },
 
   record: {
     heading: 'Your record',
     matrix: 'Every night you have played',
-    habitFN: 'You miss attacks more often than you raise false alarms.',
-    habitFP: 'You raise false alarms more often than you miss attacks.',
-    habitEven: 'You miss attacks about as often as you raise false alarms.',
+    habitFN: 'You miss attacks more often than you raise false alarms: your rules have produced more false negatives than false positives (all nights, including the two with a locked rule).',
+    habitFP: 'You raise false alarms more often than you miss attacks: your rules have produced more false positives than false negatives (all nights, including the two with a locked rule).',
+    habitEven: 'You miss attacks about as often as you raise false alarms (all nights, including the two with a locked rule).',
     habitNone: 'Play a night to see your habit.',
     closedByMistake: (n) => `True positives you closed by mistake: ${n}`,
     escalatedByMistake: (n) => `Harmless tickets you escalated: ${n}`,
@@ -371,7 +393,8 @@ export default {
     heading: (phase) => (phase === 'pre' ? 'Before you start' : 'After six nights'),
     intro: 'Four short situations. Pick the answer you believe; there is no penalty.',
     progress: (i, n) => `${i} of ${n}`,
-    result: (s, n) => `${s} of ${n}`,
+    result: (s, n) => `Correct: ${s} of ${n}`,
+    noAnswersYet: 'The answers are not shown now, so the check after night 6 stays fair.',
     both: (pre, post, n) => `Before: ${pre} of ${n}. After: ${post} of ${n}.`,
     onlyPost: (post, n) => `After: ${post} of ${n}. (No before-check on record.)`,
     copyLine: 'Copy my result (one anonymous line)',
@@ -380,7 +403,7 @@ export default {
     pre: [
       {
         q: 'Your intrusion detection system raised no alerts all weekend. What does that tell you?',
-        a: ['No attacks happened.', 'Either nothing happened or the rules missed it; the silence alone cannot tell you which.', 'The rules are well tuned.', 'The sensor must be broken.'],
+        a: ['No attacks happened.', 'Either nothing happened, or something was missed by the rules or by a sensor that stopped working; the silence alone cannot tell you which.', 'The rules are well tuned.', 'The sensor must be broken.'],
         correct: 1,
       },
       {
@@ -411,7 +434,7 @@ export default {
         correct: 2,
       },
       {
-        q: 'Rule A matches one content string. Rule B is A plus “destination port 6200”. Tonight the attacker uses port 4444. Compared with A, rule B tonight…',
+        q: 'Rule A is alert tcp any any -> any any (content:"X"; …). Rule B is the same with destination port 6200. Tonight’s attack contains X and uses destination port 4444. Compared with A, rule B tonight…',
         a: ['raises more alerts and catches the attack.', 'catches the attack with fewer false positives.', 'may raise fewer false positives but misses the attack.', 'behaves exactly the same.'],
         correct: 2,
       },
@@ -431,32 +454,32 @@ export default {
     yourExample: 'Your example',
     locked: '???',
     entries: {
-      alert: { term: 'Alert', def: 'A message raised when traffic matches a rule or signature. An alert is a claim that something happened, not proof.', slide: 'S4, S44' },
+      alert: { term: 'Alert', def: 'A message raised when traffic or host activity matches a rule, signature, anomaly or behaviour condition. An alert is a claim that something happened, not proof.', slide: 'S4, S44, S47' },
       snortRule: { term: 'Snort rule', def: 'A header (action, protocol, addresses, ports, direction) and options in parentheses (msg, content, classtype, sid, rev). Every clause must match for the rule to fire.', slide: 'S49–S55', note: 'Slide 5 prints ATTACK\\_RESPONSE and fast\\_pattern: those backslashes are typesetting errors, not Snort syntax.' },
-      sidRev: { term: 'sid and rev', def: 'sid is the rule’s number; local rules use 1,000,000 and above. rev counts revisions and goes up by one each time the rule changes.', slide: 'S55', source: 'Snort 2.9 Users Manual, “sid” and “rev”' },
+      sidRev: { term: 'sid and rev', def: 'sid is the rule’s number: Snort reserves 0 to 999,999, and local rules start at 1,000,000. rev is the rule’s revision, raised (by convention, by one) each time the rule changes.', slide: 'S55', source: 'docs.snort.org (sid, rev)', note: 'The slide 5 rule, sid 2100498, is above 1,000,000 but is not local: it comes from a published ruleset.' },
       homeNet: { term: '$HOME_NET and $EXTERNAL_NET', def: 'Variables set in snort.conf. Here $HOME_NET is 10.0.0.0/16 and $EXTERNAL_NET is everything outside it (!$HOME_NET).', slide: 'S51' },
-      session: { term: 'Session data', def: 'A record of a conversation between two endpoints: the five-tuple (source and destination address and port, protocol), timing and byte counts. It holds no content.', slide: 'S6–S7' },
+      session: { term: 'Session data', def: 'A record of a conversation between two endpoints: the five-tuple (source and destination address and port, protocol), timing and byte counts. It holds no content.', slide: 'S6–S7', note: 'Slide 7 glosses id.resp_p as the responding host’s protocol; it is the responding host’s port.' },
       transaction: { term: 'Transaction data', def: 'The messages exchanged inside a session: the requests and replies, such as an HTTP request and the server’s answer.', slide: 'S8' },
-      hostlog: { term: 'Host log', def: 'What the host itself recorded, sent here as syslog by an agent. A host without an agent sends nothing.', slide: 'S13, S15' },
+      hostlog: { term: 'Host log', def: 'What the host itself recorded, sent here as syslog by an agent. In SENYAP a host without an agent sends nothing; in real networks many devices can forward syslog without one.', slide: 'S13, S15' },
       syslogSeverity: { term: 'Syslog severity', def: 'PRI = facility × 8 + severity. Severity 5, Notice, means a normal but significant condition.', slide: 'S15–S16', source: 'RFC 5424', note: 'Slide 16 prints a stray quiz question in the Notice row.' },
       pcap: { term: 'Full packet capture', def: 'Everything that crossed the wire, content included. The most detailed evidence, and the most expensive to store and search.', slide: 'S9' },
       statistical: { term: 'Statistical data', def: 'Data derived from the other types, such as the normal range of packet sizes. Traffic far outside it deserves a look, but unusual is not proof.', slide: 'S10–S11' },
-      TP: { term: 'True positive', def: 'An alert, and there was an incident. The rule did its job; someone still has to act on it.', slide: 'S59–S60' },
-      FP: { term: 'False positive', def: 'An alert, but no incident. False positives cost analyst time that real alerts needed.', slide: 'S59–S60' },
+      TP: { term: 'True positive', def: 'An alert, and there was an incident. The rule did its job; someone still has to act on it.', slide: 'S59–S60', note: 'Slide 59 says an issued alert receives one of four classifications. An issued alert can only be a true or a false positive; true and false negatives describe the absence of an alert.' },
+      FP: { term: 'False positive', def: 'An alert, but no incident. False positives cost analyst time that real alerts needed.', slide: 'S59–S60', note: 'An issued alert is either a true or a false positive, never a negative (slide 59 says “one of four”).' },
       benignTrigger: { term: 'Benign trigger', def: 'Harmless activity that matched the rule exactly. The rule worked as written, and the alert is still a false positive.', slide: 'S59' },
       TN: { term: 'True negative', def: 'No alert, and no incident: harmless traffic correctly left alone.', slide: 'S59–S60' },
       FN: { term: 'False negative', def: 'No alert, but there was an incident. Nobody knows, so the damage can go on for a long time.', slide: 'S59–S60' },
-      closedByMistake: { term: 'True positive, closed by mistake', def: 'The alert fired on a real attack and the analyst closed it. It stays a true positive: mishandled by the analyst, not missed by the rule.', slide: 'S59' },
+      closedByMistake: { term: 'True positive, closed by mistake', def: 'The alert fired on a real attack and the analyst closed it. It stays a true positive: mishandled by the analyst, not missed by the rule.', slide: 'S59', note: 'Slide 59 does not discuss mishandled alerts; this follows from its rule that the class depends only on whether an alert fired and whether there was an incident.' },
       escalation: { term: 'Escalation', def: 'Handing a suspected true positive to a higher tier, who confirm the incident and contain it. Detecting is not stopping.', slide: 'S61' },
       priority: { term: 'Priority', def: 'Snort sets an alert’s priority from the rule’s classtype. Priority says which alert to look at first. It does not say the alert is real.', slide: 'S46, S55' },
-      conservative: { term: '“Overly conservative” rules', def: 'Means leaning towards alerting: some alerts on innocent traffic are better than rules that miss malicious traffic. It does not mean alerting less.', slide: 'S57', note: 'Slide 57 stops at “should be overly conservative”; Cisco’s full course text gives the reason above.' },
+      conservative: { term: '“Overly conservative” rules', def: 'Means leaning towards alerting: some alerts on innocent traffic are better than rules that miss malicious traffic. It does not mean alerting less.', slide: 'S57, S68', note: 'Slides 57 and 68 stop at “should be overly conservative”; Cisco’s full course text gives the reason above.' },
       fpr: { term: 'False positive rate', def: 'FP ÷ (FP + TN): the share of harmless events that raised an alert.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
-      shareReal: { term: 'Share of alerts that were real', def: 'TP ÷ (TP + FP), also called precision. It falls when harmless traffic grows, even if the false positive rate stays the same.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
-      baseRate: { term: 'Base-rate effect', def: 'When attacks are rare among all events, even a low false positive rate can mean most alerts are false.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
+      shareReal: { term: 'Share of alerts that were real', def: 'TP ÷ (TP + FP), also called precision. It falls when harmless traffic grows relative to attacks, even if the false positive rate stays the same.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
+      baseRate: { term: 'Base-rate effect', def: 'When attacks are rare among all events, even a low false positive rate can mean most alerts are false, at the same false positive rate and detection rate.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
       rsa: { term: 'Retrospective security analysis', def: 'Running new rules or intelligence over archived data, to find false negatives that happened long ago.', slide: 'S62' },
       evasion: { term: 'Evasion', def: 'Attackers vary the features of their attacks to slip past rules. A rule that depends on one narrow feature is easy to dodge.', slide: 'S68' },
-      zeek: { term: 'Zeek', def: 'A network security monitor that logs sessions and transactions using scripts (policies) rather than signatures.', slide: 'S41, S43' },
-      hids: { term: 'HIDS (Wazuh)', def: 'Host-based intrusion detection: an agent on the host watches files, logs and processes. Wazuh replaces OSSEC in Security Onion.', slide: 'S13, S41–S42' },
+      zeek: { term: 'Zeek', def: 'A network security monitor that logs sessions and transactions, mainly through scripts (policies) rather than signatures.', slide: 'S41, S43' },
+      hids: { term: 'HIDS (Wazuh)', def: 'Host-based intrusion detection: an agent on the host watches files, logs and processes. Wazuh, a fork of OSSEC, replaced OSSEC in Security Onion 2.0–2.3.', slide: 'S13, S41–S42', source: 'Security Onion blog, 28 Mar 2023', note: 'Security Onion 2.4 (2023) replaced Wazuh with Elastic Agent.' },
       siem: { term: 'SIEM', def: 'Security information and event management: collects, normalises, correlates and aggregates events and reports on them.', slide: 'S18', note: 'The figure on slide 18 is labelled “SIEM Inputs and Outputs” but shows symmetric and asymmetric encryption.' },
       pulledpork: { term: 'PulledPork', def: 'A rule-management tool that downloads and updates Snort rules automatically.', slide: 'S40, S54' },
       tiers: { term: 'Tier 1 and Tier 2', def: 'Tier 1 analysts work the alert queue; suspected incidents go to Tier 2 and above to investigate and contain.', slide: 'S57, S61' },

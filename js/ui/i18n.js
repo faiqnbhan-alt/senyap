@@ -37,7 +37,7 @@ export function t(key, ...args) {
   let v = lookup(current, path);
   if (v === undefined) v = lookup(en, path);
   if (v === undefined) {
-    console.warn(`missing text: ${key}`);
+    console.error(`missing text: ${key}`);
     return key;
   }
   return typeof v === 'function' ? v(...args) : v;

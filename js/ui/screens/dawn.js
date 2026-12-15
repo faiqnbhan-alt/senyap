@@ -119,11 +119,12 @@ export async function dawnScreen(app, ctx) {
     if (cls === 'TP' || cls === 'FP') {
       const counts = {};
       for (const r of rows) {
-        const k = r.viaHids ? 'viaHids' : r.handling;
+        const k = r.viaHids ? `viaHids|${r.handling}` : r.handling;
         counts[k] = (counts[k] || 0) + 1;
         if (r.handling === 'closedByMistake') app.unlock('closedByMistake', app.eventExample(r.event, night));
       }
-      cells[cls].detail.textContent = Object.entries(counts).map(([k, n]) => `${n} ${t(`dawn.handling.${k}`)}`).join(' · ');
+      const label = (k) => (k.startsWith('viaHids|') ? `${t('dawn.handling.viaHids')}, ${t(`dawn.handling.${k.split('|')[1]}`)}` : t(`dawn.handling.${k}`));
+      cells[cls].detail.textContent = Object.entries(counts).map(([k, n]) => `${n} ${label(k)}`).join(' · ');
     }
     await pause(cls === 'TN' ? 500 : 700);
   }
@@ -138,6 +139,9 @@ export async function dawnScreen(app, ctx) {
   await pause(fns.length ? 1600 : 600);
   if (!fns.length) {
     after.append(h('p.lead', t('dawn.noneMissed')));
+    // An alert only helps if someone acts on it (detecting is not stopping).
+    const stillThrough = res.rows.filter((r) => r.cls === 'TP' && !r.contained).length;
+    if (stillThrough) after.append(h('p', t('dawn.alertedButMissed', stillThrough)));
   }
   for (const r of fns) {
     if (r.host) app.scene.highlight(r.host.id, true);
@@ -165,7 +169,9 @@ export async function dawnScreen(app, ctx) {
     if (r.host) app.scene.highlight(r.host.id, false);
   }
   if (fns.length) {
+    const stillThrough = res.rows.filter((r) => r.cls === 'TP' && !r.contained).length;
     after.append(h('p.lead.quiet', t('dawn.quiet', fns.length)));
+    if (stillThrough) after.append(h('p', t('dawn.alertedButMissed', stillThrough)));
     if (app.unlock('conservative', null)) after.append(h('p.callout', t('dawn.conservative')));
   }
   await pause(900);
@@ -204,8 +210,13 @@ export async function dawnScreen(app, ctx) {
       blocks.push(h('p', t('summary.compareHead'), ' ', t('summary.compare', fprRef, shareOfAlertsReal(ref))));
       const realNow = shareOfAlertsReal(m);
       const realRef = shareOfAlertsReal(ref);
-      if (m.FP <= 1 || realNow == null || realRef == null || realRef >= 0.9) blocks.push(h('p.callout', t('summary.baseRateTight', fprNow, m.FN)));
-      else blocks.push(h('p.callout', t('summary.baseRate', same, fprNow, fprRef, realNow, realRef)));
+      if (m.FP <= 1 || realNow == null || realRef == null || realRef >= 0.9) {
+        blocks.push(h('p.callout', t('summary.baseRateTight', fprNow), m.FN > 0 ? ` ${t('summary.tightPrice', m.FN)}` : ''));
+      } else if (realNow < realRef) {
+        blocks.push(h('p.callout', t('summary.baseRate', same, fprNow, fprRef, realNow, realRef)));
+      } else {
+        blocks.push(h('p.callout', t('summary.baseRateNoFall', realNow, realRef)));
+      }
       app.unlock('fpr', t('codex.examples.plain', { text: t('summary.fpr', m.FP, m.TN) }));
       app.unlock('shareReal', t('codex.examples.plain', { text: t('summary.real', m.TP, m.FP) }));
       app.unlock('baseRate', null);

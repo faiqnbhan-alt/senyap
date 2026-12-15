@@ -98,12 +98,14 @@ export async function dailyFlow(app) {
         const after = app.panel.querySelector('.after .actions');
         if (after) {
           const status = h('p.note', { role: 'status' });
-          after.before(
+          const nodes = [
             h('pre.mono.result-line', { 'data-testid': 'daily-line' }, line),
+            h('p.note', t('daily.legend')),
             already ? h('p.note', t('daily.already')) : null,
             h('div.actions', button(t('daily.share'), async () => { status.textContent = (await copyText(line)) ? t('ui.copied') : t('ui.copyFailed'); }, 'secondary', { 'data-testid': 'daily-copy' })),
-            status
-          );
+            status,
+          ].filter(Boolean);
+          after.before(...nodes);
         }
       });
       return [[t('ui.menu'), 'home', 'primary']];

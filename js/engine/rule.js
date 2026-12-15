@@ -109,6 +109,15 @@ function decoded(content) {
  * With dir null (<>) the header may match in either orientation.
  */
 export function failedClauses(rule, e) {
+  return explainMatch(rule, e).failed;
+}
+
+/**
+ * failed: clauses that fail. reversed: true when the header was judged in the
+ * swapped orientation (the event's dst/sport stand in the rule's src/dport
+ * positions), so explanations must quote those fields.
+ */
+export function explainMatch(rule, e) {
   const opts = [];
   if (rule.proto && e.proto !== rule.proto) opts.push('proto');
   if (rule.content && !e.payload.includes(decoded(rule.content))) opts.push('content');
@@ -125,15 +134,24 @@ export function failedClauses(rule, e) {
   if (!matchPort(rule.dport, e.sport)) rev.push('dport');
 
   let header;
+  let reversed = false;
   if (rule.dir === '->') {
     // One-way rule. If the other orientation would have matched better,
     // the direction clause is what let the event through.
-    header = rev.length < fwd.length ? ['dir', ...rev] : fwd;
+    if (rev.length < fwd.length) {
+      header = ['dir', ...rev];
+      reversed = true;
+    } else header = fwd;
+  } else if (fwd.length === 0 || rev.length === 0) {
+    header = [];
+  } else if (fwd.length <= rev.length) {
+    header = fwd;
   } else {
-    header = fwd.length === 0 || rev.length === 0 ? [] : fwd.length <= rev.length ? fwd : rev;
+    header = rev;
+    reversed = true;
   }
   const all = [...header, ...opts];
-  return SLOTS.filter((s) => all.includes(s));
+  return { failed: SLOTS.filter((s) => all.includes(s)), reversed };
 }
 
 export function matches(rule, e) {

@@ -282,7 +282,7 @@ export class App {
     this.scene.clearOutcome();
     this.scene.setDawn(false, 800);
     this.audio.silence();
-    this.setBar(`${ctx.label} · ${ctx.name}`);
+    this.setBar([ctx.label, ctx.name].filter(Boolean).join(' · '));
     this.onLanguage = null;
     const started = await tuneScreen(this, ctx);
     if (started === 'home') return 'home';

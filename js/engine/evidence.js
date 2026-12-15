@@ -3,6 +3,7 @@
 // Transaction data: the requests and replies (slide 8).
 // Host log: what the destination host recorded, as syslog lines (slides 13, 15-16).
 // Full packet capture: everything, including the raw bytes (slide 9).
+// Every evidence type uses the same clock for the same event.
 
 import { Rng } from './rng.js';
 import { hostByIp } from './world.js';
@@ -11,19 +12,31 @@ import { NIGHT_START_MIN, NIGHT_LENGTH_MIN } from './events.js';
 export const EVIDENCE_TYPES = ['session', 'transaction', 'hostlog', 'pcap'];
 export const BASE_COSTS = { session: 2, transaction: 4, hostlog: 4, pcap: 8 };
 
-const SERVICES = { 80: 'http', 443: 'ssl', 25: 'smtp', 53: 'dns', 22: 'ssh', 445: 'smb', 123: 'ntp', 6001: 'x11' };
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-function rngFor(e) {
-  return new Rng(`ev:${e.night}:${e.id}:${e.sport}:${e.dsize}`);
+function rngFor(e, label) {
+  return new Rng(`ev:${e.night}:${e.id}:${e.sport}:${e.dsize}:${label}`);
 }
 
-function timeOf(e, rng) {
-  const total = (NIGHT_START_MIN + e.t * NIGHT_LENGTH_MIN) * 60;
-  const s = Math.floor(total) % 86400;
-  const hh = String(Math.floor(s / 3600)).padStart(2, '0');
-  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
-  const ss = String(rng.int(0, 59)).padStart(2, '0');
-  return `${hh}:${mm}:${ss}`;
+/** Which calendar evening a night is. Campaign night 1 is the evening of 3 November 2026. */
+function dayIndex(night) {
+  if (typeof night !== 'number') return 0;
+  if (night >= 100) return night - 100; // endless level L
+  if (night === 50) return 0; // daily shift: its own evening
+  return night; // campaign 1..6, the previous shift's nights -4..-1, reference 0
+}
+
+/** The event's moment, offset by `plus` seconds. One source of truth for every evidence type. */
+export function momentOf(e, plus = 0) {
+  const sec = new Rng(`sec:${e.night}:${e.id}:${e.sport}`).int(0, 59);
+  const totalSec = Math.floor((NIGHT_START_MIN + e.t * NIGHT_LENGTH_MIN) * 60) + sec + plus;
+  const ms = Date.UTC(2026, 10, 2 + dayIndex(e.night), 0, 0, 0) + totalSec * 1000;
+  const d = new Date(ms);
+  const hh = String(d.getUTCHours()).padStart(2, '0');
+  const mm = String(d.getUTCMinutes()).padStart(2, '0');
+  const ss = String(d.getUTCSeconds()).padStart(2, '0');
+  const md = `${String(d.getUTCMonth() + 1).padStart(2, '0')}/${String(d.getUTCDate()).padStart(2, '0')}`;
+  return { epoch: ms / 1000, hms: `${hh}:${mm}:${ss}`, month: MONTHS[d.getUTCMonth()], day: d.getUTCDate(), md };
 }
 
 function endpoints(e) {
@@ -33,9 +46,24 @@ function endpoints(e) {
     : { origH: e.dst, origP: e.dport, respH: e.src, respP: e.sport };
 }
 
+/** Zeek names a service from protocol analysis, not from the port number. */
+function serviceOf(e) {
+  switch (e.kind) {
+    case 'web': case 'invoice': case 'report': case 'update': return 'http';
+    case 'tls': return 'ssl';
+    case 'out': return e.story.tls ? 'ssl' : 'http';
+    case 'mail': return 'smtp';
+    case 'dns': return 'dns';
+    case 'backup': return 'ssh';
+    case 'smb': return 'smb';
+    case 'ntp': return 'ntp';
+    default: return '-'; // Kelip's own protocol, scanner probes, X11, ICMP: no analyzer recognised them
+  }
+}
+
 /** Zeek-style conn.log record. Five-tuple and statistics, never content. */
 export function sessionOf(e) {
-  const rng = rngFor(e);
+  const rng = rngFor(e, 'session');
   const { origH, origP, respH, respP } = endpoints(e);
   const uidChars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
   let uid = 'C';
@@ -54,22 +82,29 @@ export function sessionOf(e) {
     case 'mail': duration = rng.int(1, 6); ob = rng.int(2e3, 6e4); rb = rng.int(200, 600); break;
     default: duration = rng.int(0, 20) + 0.3; ob = rng.int(300, 900); rb = rng.int(3e3, 4e5);
   }
+  const icmp = e.proto === 'icmp';
   return {
-    ts: timeOf(e, rng),
+    ts: momentOf(e).epoch.toFixed(6),
     uid,
     'id.orig_h': origH,
-    'id.orig_p': origP ?? '-',
+    'id.orig_p': icmp ? 8 : origP, // for ICMP, Zeek puts type and code in the port fields
     'id.resp_h': respH,
-    'id.resp_p': respP ?? '-',
+    'id.resp_p': icmp ? 0 : respP,
     proto: e.proto,
-    service: SERVICES[respP] || '-',
-    duration: typeof duration === 'number' ? duration.toFixed(duration < 10 ? 2 : 0) : duration,
+    service: serviceOf(e),
+    duration: duration.toFixed(duration < 10 ? 2 : 0),
     orig_bytes: ob,
     resp_bytes: rb,
   };
 }
 
-const SCAN_REPLY = { 80: 'HTTP/1.1 400 Bad Request', 25: '500 5.5.2 Syntax error', 445: '(SMB: connection reset)', 22: 'Protocol mismatch.', 6001: '(X11: connection closed)', 5432: '(PostgreSQL: invalid startup packet)', 9100: '(printer: no reply)', 554: 'RTSP/1.0 400 Bad Request', 6200: '(sandbox: probe logged)' };
+const SCAN_REPLY = { 80: 'HTTP/1.1 400 Bad Request', 25: '500 5.5.2 Error: bad syntax', 445: '(SMB: connection reset)', 22: 'Invalid SSH identification string.', 6001: '(X11: connection closed)', 5432: '(PostgreSQL: invalid startup packet)', 9100: '(printer: no reply)', 554: 'RTSP/1.0 400 Bad Request', 6200: '(sandbox: probe logged)' };
+const SCAN_LOGGER = { 80: 'httpd', 25: 'postfix/smtpd[331]', 445: 'smbd', 22: 'sshd[1201]', 6001: 'xserver', 5432: 'postgres[612]', 9100: 'lpd', 554: 'rtspd', 6200: 'sandbox[77]' };
+
+function dnsAnswer(e) {
+  const m = /(\d+\.\d+\.\d+\.\d+)/.exec(e.payload);
+  return m ? m[1] : `198.51.100.${rngFor(e, 'dns').int(2, 250)}`;
+}
 
 /** Requests and replies. Encrypted sessions show only what is visible without the keys. */
 export function transactionOf(e) {
@@ -88,19 +123,19 @@ export function transactionOf(e) {
     case 'tls':
       return [L('>', `TLS ClientHello  server_name=${s.site}`), L('<', '(TLS 1.3 application data: encrypted)')];
     case 'dns':
-      return [L('>', `query A ${s.name}`), L('<', 'answer A 198.51.100.x')];
+      return [L('>', `query A ${s.name}`), L('<', `answer A ${dnsAnswer(e)}`)];
     case 'out':
       return s.tls ? [L('>', `TLS ClientHello  server_name=${s.site}`), L('<', '(encrypted)')] : [L('>', `GET /index.html HTTP/1.1  Host: ${s.site}`), L('<', 'HTTP/1.1 200 OK')];
     case 'smb':
       return [L('>', 'SMB2 READ \\\\files-01\\shared\\…'), L('<', 'SMB2 READ response: OK')];
     case 'backup':
-      return [L('>', 'SSH-2.0-OpenSSH_9.6 (user: backup)'), L('<', '(SSH: encrypted)')];
+      return [L('>', 'SSH-2.0-OpenSSH_9.6 (client version banner)'), L('<', 'SSH-2.0-OpenSSH_9.6 (server banner); key exchange, then encrypted')];
     case 'ntp':
       return [L('>', 'NTP client request'), L('<', 'NTP server reply, stratum 2')];
     case 'ping':
       return [L('>', 'ICMP echo request'), L('<', 'ICMP echo reply')];
     case 'update':
-      return [L('>', `GET /pool/agent-4.2.1.pkg HTTP/1.1  Host: ${'updates.example'}`), L('<', 'HTTP/1.1 200 OK  application/octet-stream')];
+      return [L('>', 'GET /pool/agent-4.2.1.pkg HTTP/1.1  Host: updates.example'), L('<', 'HTTP/1.1 200 OK  application/octet-stream')];
     case 'x11':
       return [L('>', 'X11 connection setup (contractor remote display)'), L('<', 'X11 setup accepted')];
     case 'invoice':
@@ -114,56 +149,56 @@ export function transactionOf(e) {
   }
 }
 
-function syslog(pri, e, rng, hostName, msg) {
-  const day = 2 + (typeof e.night === 'number' ? Math.max(0, e.night) : 0);
-  return `<${pri}>Nov ${String(day).padStart(2, ' ')} ${timeOf(e, rng)} ${hostName} ${msg}`;
+/** RFC 3164 style line: <PRI>Mmm dd hh:mm:ss host tag: message. PRI = facility * 8 + severity. */
+function syslog(pri, e, plus, hostName, msg) {
+  const m = momentOf(e, plus);
+  return `<${pri}>${m.month} ${String(m.day).padStart(2, ' ')} ${m.hms} ${hostName} ${msg}`;
 }
 
 /**
  * Host log lines from the inside host of the conversation.
  * Returns null when that host has no agent (it sends no logs).
- * PRI = facility * 8 + severity, as in slide 16.
  */
 export function hostLogOf(e) {
-  const rng = rngFor(e);
   const s = e.story;
   const inside = hostByIp(e.dst) && e.kind !== 'out' && e.kind !== 'ntp' && e.kind !== 'ping' ? hostByIp(e.dst) : hostByIp(e.src);
   if (!inside || !inside.agent) return null;
   const n = inside.name;
   switch (e.kind) {
     case 'kelip': {
-      if (s.big) return [syslog(84, e, rng, n, 'wazuh-fim: new file /tmp/.k/kd written by uid=0 (not from a package)')];
+      if (s.big) return [syslog(84, e, 2, n, 'wazuh-fim: new file /tmp/.k/kd written by uid=0 (not from a package)')];
       const exe = s.op.startsWith('RUN') ? '/usr/bin/id' : s.op.startsWith('LIST') ? '/bin/ls' : s.op.startsWith('GET') ? '/bin/cat' : null;
-      const lines = [syslog(85, e, rng, n, `audit: process /tmp/.k/kd accepted a connection on port ${e.dport} from ${e.src}`)];
-      if (exe) lines.push(syslog(85, e, rng, n, `audit: execve uid=0 exe=${exe} parent=/tmp/.k/kd`));
+      const got = e.proto === 'udp' ? `received a datagram on port ${e.dport} from ${e.src}` : `accepted a connection on port ${e.dport} from ${e.src}`;
+      const lines = [syslog(85, e, 0, n, `audit: process /tmp/.k/kd ${got}`)];
+      if (exe) lines.push(syslog(85, e, 1, n, `audit: execve uid=0 exe=${exe} parent=/tmp/.k/kd`));
       return lines;
     }
     case 'scan':
-      return [syslog(134, e, rng, n, `firewall: probe from 10.0.5.9 to port ${e.dport} rejected ("KLP1 PROBE vulncheck job=8812")`)];
+      return [syslog(134, e, 1, n, `${SCAN_LOGGER[e.dport] || 'service'}: unrecognised input from 10.0.5.9 ("KLP1 PROBE vulncheck job=8812")`)];
     case 'sandbox':
-      return [syslog(133, e, rng, n, `sandbox[77]: feed ${s.site} case 3311: replayed captured sample inside the emulator`)];
+      return [syslog(133, e, 1, n, `sandbox[77]: feed ${s.site} case 3311: replayed captured sample inside the emulator`)];
     case 'web': case 'tls': case 'out':
-      return [syslog(30, e, rng, n, `proxy-agent: ${n} fetched ${s.site} (200)`)];
+      return [syslog(30, e, 1, n, `proxy-agent: ${n} fetched ${s.site} (200)`)];
     case 'invoice':
-      return [syslog(30, e, rng, n, `proxy-agent: ${n} fetched http://${s.site}/orders/55102.pdf (200)`)];
+      return [syslog(30, e, 1, n, `proxy-agent: ${n} fetched http://${s.site}/orders/55102.pdf (200)`)];
     case 'report':
-      return [syslog(30, e, rng, n, `proxy-agent: ${n} fetched http://${s.site}/kelip-indicators (200)`)];
+      return [syslog(30, e, 1, n, `proxy-agent: ${n} fetched http://${s.site}/kelip-indicators (200)`)];
     case 'update':
-      return [syslog(30, e, rng, n, 'agent-updater: downloaded agent-4.2.1.pkg, signature OK')];
+      return [syslog(30, e, 2, n, 'agent-updater: downloaded agent-4.2.1.pkg, signature OK')];
     case 'dns':
-      return [syslog(30, e, rng, n, `named[44]: query ${s.name} A`)];
+      return [syslog(30, e, 0, n, `named[44]: query ${s.name} A`)];
     case 'smb':
-      return [syslog(134, e, rng, n, `smbd: ${hostByIp(e.src)?.name || e.src} read shared/ (ok)`)];
+      return [syslog(134, e, 1, n, `smbd: ${hostByIp(e.src)?.name || e.src} read shared/ (ok)`)];
     case 'backup':
-      return [syslog(38, e, rng, n, `sshd[1201]: Accepted publickey for backup from ${e.src}`)];
+      return [syslog(38, e, 1, n, `sshd[1201]: Accepted publickey for backup from ${e.src}`)];
     case 'ntp':
-      return [syslog(30, e, rng, n, 'chronyd: selected source time.example')];
+      return [syslog(30, e, 1, n, 'chronyd: selected source time.example')];
     case 'ping':
-      return [syslog(30, e, rng, n, 'monitor: uplink check ok (icmp)')];
+      return [syslog(30, e, 1, n, 'monitor: uplink check ok (icmp)')];
     case 'x11':
-      return [syslog(38, e, rng, n, 'xserver: remote display session for contractor (change ticket CHG-1142)')];
+      return [syslog(38, e, 1, n, 'xserver: remote display session for contractor (change ticket CHG-1142)')];
     case 'mail':
-      return [syslog(22, e, rng, n, 'postfix/smtpd[331]: from=<orders@lamps.example> status=queued')];
+      return [syslog(22, e, 2, n, 'postfix/smtpd[331]: from=<orders@lamps.example> status=queued')];
     default:
       return [];
   }
@@ -183,18 +218,29 @@ function hexDump(payload, dsize) {
     const ascii = chunk.map((b) => (b >= 32 && b < 127 ? String.fromCharCode(b) : '.')).join('');
     lines.push(`0x${off.toString(16).padStart(4, '0')}:  ${hex.padEnd(40)} ${ascii}`);
   }
-  if (dsize > bytes.length) lines.push(`        (${dsize - bytes.length} more bytes)`);
+  if (dsize > bytes.length) lines.push(`        (${dsize - bytes.length} more payload bytes)`);
   return lines;
 }
 
-/** Full packet capture: the tcpdump line, the raw bytes and the whole transcript. */
+/** Full packet capture: the tcpdump line, the payload bytes and the whole transcript. */
 export function pcapOf(e) {
-  const rng = rngFor(e);
-  const ts = `${timeOf(e, rng)}.${String(rng.int(0, 999)).padStart(3, '0')}`;
+  const rng = rngFor(e, 'pcap');
+  const ts = `${momentOf(e).hms}.${String(rng.int(0, 999999)).padStart(6, '0')}`;
   let line;
-  if (e.proto === 'tcp') line = `${ts} IP ${e.src}.${e.sport} > ${e.dst}.${e.dport}: Flags [P.], length ${e.dsize}`;
-  else if (e.proto === 'udp') line = `${ts} IP ${e.src}.${e.sport} > ${e.dst}.${e.dport}: UDP, length ${e.dsize}`;
-  else line = `${ts} IP ${e.src} > ${e.dst}: ICMP echo request, length ${e.dsize}`;
+  if (e.proto === 'tcp') {
+    line = `${ts} IP ${e.src}.${e.sport} > ${e.dst}.${e.dport}: Flags [P.], length ${e.dsize}`;
+  } else if (e.proto === 'udp' && (e.dport === 53 || e.sport === 53)) {
+    const id = rng.int(1000, 65000);
+    line = e.dport === 53
+      ? `${ts} IP ${e.src}.${e.sport} > ${e.dst}.53: ${id}+ A? ${e.story.name}. (${e.dsize})`
+      : `${ts} IP ${e.src}.53 > ${e.dst}.${e.dport}: ${id} 1/0/0 A ${dnsAnswer(e)} (${e.dsize})`;
+  } else if (e.proto === 'udp' && e.dport === 123) {
+    line = `${ts} IP ${e.src}.${e.sport} > ${e.dst}.123: NTPv4, Client, length ${e.dsize}`;
+  } else if (e.proto === 'udp') {
+    line = `${ts} IP ${e.src}.${e.sport} > ${e.dst}.${e.dport}: UDP, length ${e.dsize}`;
+  } else {
+    line = `${ts} IP ${e.src} > ${e.dst}: ICMP echo request, id ${rng.int(1, 9999)}, seq 1, length ${e.dsize}`;
+  }
   return { line, hex: hexDump(e.payload, e.dsize), transcript: transactionOf(e), session: sessionOf(e) };
 }
 

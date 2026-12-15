@@ -2,7 +2,7 @@
 // the rule and the analyst's verdicts. Nothing is scripted.
 
 import { classify, emptyMatrix } from './classify.js';
-import { failedClauses } from './rule.js';
+import { explainMatch } from './rule.js';
 import { hostByIp } from './world.js';
 
 export const SCORE = {
@@ -14,12 +14,12 @@ export const SCORE = {
 };
 
 /** What the attribute that a failed clause looked at actually was. */
-export function actualValue(slot, e) {
+export function actualValue(slot, e, reversed = false) {
   switch (slot) {
     case 'proto': return e.proto;
-    case 'src': return e.src;
-    case 'dst': return e.dst;
-    case 'dport': return e.dport;
+    case 'src': return reversed ? e.dst : e.src;
+    case 'dst': return reversed ? e.src : e.dst;
+    case 'dport': return reversed ? e.sport : e.dport;
     case 'dir': return `${e.src} -> ${e.dst}`;
     case 'content': return e.magic || null;
     case 'dsize': return e.dsize;
@@ -30,7 +30,9 @@ export function actualValue(slot, e) {
 /** Which clauses let an event through, with what they required and what the event had. */
 export function reasonsFor(rule, e) {
   if (!rule) return [];
-  return failedClauses(rule, e).map((slot) => ({ slot, required: rule[slot], actual: actualValue(slot, e) }));
+  const { failed, reversed } = explainMatch(rule, e);
+  // 'dir' already explains the swap; header fields are then read the way the rule watches.
+  return failed.map((slot) => ({ slot, required: rule[slot], actual: actualValue(slot, e, reversed), reversed: reversed && slot !== 'dir' && slot !== 'proto' && slot !== 'content' && slot !== 'dsize' }));
 }
 
 /**
@@ -59,7 +61,11 @@ export function resolveNight({ events, rule, detection, triage, ruleOf = null })
     }
     let handling = null;
     if (cls === 'TP') handling = verdict === 'escalate' ? 'contained' : verdict === 'close' ? 'closedByMistake' : 'neverOpened';
-    if (cls === 'FP') handling = verdict === 'escalate' ? 'escalatedByMistake' : verdict === 'close' ? 'closed' : 'neverOpened';
+    if (cls === 'FP') {
+      // A harmless alert that shared an aggregated ticket with an attack was escalated rightly, as part of that ticket.
+      if (verdict === 'escalate') handling = triage.isMalicious(tid) ? 'escalatedWithAttack' : 'escalatedByMistake';
+      else handling = verdict === 'close' ? 'closed' : 'unopened';
+    }
     rows.push({
       event: e,
       ticketId: tid,

@@ -86,6 +86,7 @@ export async function nightScreen(app, ctx, { waves = false } = {}) {
         app.render(
           h('header.phase-head', h('p.kicker', ctx.label), h('h2.display', t('night.wave', w))),
           h('p.lead', t('night.waveOver', w, ctx.bellCount)),
+          h('p.hint', t('night.waveHint')),
           ruleLine(ctx.rule, { compact: true }),
           h(
             'div.actions',

@@ -40,6 +40,13 @@ export function detect(events, rule, tools = new Set(), extra = {}) {
   return { alerts, tickets, nidsMatched, hidsEvent };
 }
 
+/** The host agent describes what it saw on the host, which depends on the attack. */
+function hidsMessage(e) {
+  if (e.story?.big) return 'Wazuh: new root-owned file in /tmp, not from a package';
+  if (e.proto === 'udp') return 'Wazuh: process from /tmp received network traffic';
+  return 'Wazuh: process from /tmp accepted a network connection';
+}
+
 export function alertFor(e, rule, origin) {
   const hids = origin === 'hids';
   return {
@@ -49,7 +56,7 @@ export function alertFor(e, rule, origin) {
     t: e.t,
     clock: e.clock,
     sid: hids ? 'wazuh-100512' : rule.sid,
-    msg: hids ? 'Wazuh: process from /tmp accepted a network connection' : rule.msg,
+    msg: hids ? hidsMessage(e) : rule.msg,
     classtype: hids ? 'trojan-activity' : rule.classtype,
     priority: CLASSTYPES[hids ? 'trojan-activity' : rule.classtype] || 3,
     proto: e.proto,

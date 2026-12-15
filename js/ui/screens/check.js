@@ -24,14 +24,14 @@ export function checkScreen(app, phase) {
       app.render(
         h('header.phase-head', h('p.kicker', t('check.progress', i + 1, qs.length)), h('h2.display', t('check.heading', phase))),
         i === 0 ? h('p.hint', t('check.intro')) : null,
-        h('p.question', q.q),
+        h('p.question', { tabindex: '-1', 'data-autofocus': '' }, q.q),
         h(
           'div.answers',
           q.a.map((text, j) =>
             button(text, () => {
               answers.push(j);
               ask(i + 1);
-            }, 'answer', { 'data-answer': j, ...(j === 0 ? { 'data-autofocus': '' } : {}) })
+            }, 'answer', { 'data-answer': j })
           )
         ),
         h('div.actions', button(t('check.skip'), () => resolve('skipped'), 'ghost small', { 'data-testid': 'check-skip' }))
@@ -48,9 +48,11 @@ export function checkScreen(app, phase) {
       const line = resultLine(app.save.check, lang());
       const status = h('p.note', { role: 'status' });
       const summary = phase === 'pre' ? t('check.result', score, qs.length) : pre ? t('check.both', pre.score, post.score, qs.length) : t('check.onlyPost', post.score, qs.length);
+      const why = phase === 'pre' ? h('p.note', t('check.noAnswersYet')) : null;
       app.render(
         h('header.phase-head', h('h2.display', t('check.heading', phase))),
         h('p.total', summary),
+        why,
         phase === 'post' ? h('pre.mono.result-line', { 'data-testid': 'result-line' }, line) : null,
         phase === 'post'
           ? h('div.actions', button(t('check.copyLine'), async () => {

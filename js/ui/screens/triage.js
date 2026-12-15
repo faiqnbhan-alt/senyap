@@ -4,15 +4,18 @@ import { t } from '../i18n.js';
 import { h, button } from '../dom.js';
 import { detect, baselineFrom, baselineZ, BASELINE_Z } from '../../engine/detect.js';
 import { Triage } from '../../engine/triage.js';
-import { evidenceOf, EVIDENCE_TYPES } from '../../engine/evidence.js';
+import { evidenceOf, EVIDENCE_TYPES, momentOf, pcapOf } from '../../engine/evidence.js';
 import { CLASS_DESC } from '../../engine/snort.js';
 import { campaignEvents, replayArchive } from '../../engine/campaign.js';
 import { archivePast, labelOf } from './tune.js';
 
-function fastAlert(a, rule) {
-  if (a.origin === 'hids') return `Wazuh rule 100512 (level 10) ${a.clock}: ${a.msg.replace('Wazuh: ', '')}`;
+/** Snort's fast alert format, timestamped with the same packet time as the full capture. */
+function fastAlert(a, rule, e) {
+  const m = momentOf(e);
+  const stamp = `${m.md}-${pcapOf(e).line.split(' ')[0]}`;
+  if (a.origin === 'hids') return `${m.md} ${m.hms} Wazuh rule 100512 (level 10): ${a.msg.replace('Wazuh: ', '')}`;
   const ports = a.proto === 'icmp' ? `${a.src} -> ${a.dst}` : `${a.src}:${a.sport} -> ${a.dst}:${a.dport}`;
-  return `[**] [1:${a.sid}:${rule.rev}] ${a.msg} [**] [Classification: ${CLASS_DESC[a.classtype]}] [Priority: ${a.priority}] {${a.proto.toUpperCase()}} ${ports}`;
+  return `${stamp}  [**] [1:${a.sid}:${rule.rev}] ${a.msg} [**] [Classification: ${CLASS_DESC[a.classtype]}] [Priority: ${a.priority}] {${a.proto.toUpperCase()}} ${ports}`;
 }
 
 function renderEvidence(app, type, data) {
@@ -28,7 +31,7 @@ function renderEvidence(app, type, data) {
     return h('pre.mono', data.join('\n'));
   }
   if (type === 'pcap') {
-    return h('pre.mono', [data.line, ...data.hex, '', ...data.transcript.map((l) => `${l.dir} ${l.text}`)].join('\n'));
+    return h('pre.mono', [data.line, t('triage.evidence.payloadBytes'), ...data.hex, '', t('triage.evidence.transcript'), ...data.transcript.map((l) => `${l.dir} ${l.text}`)].join('\n'));
   }
   return null;
 }
@@ -80,7 +83,8 @@ export function triageScreen(app, ctx) {
       const evs = triage.eventsOf(id);
       const mal = evs.find((e) => e.malicious);
       const e = mal || evs[0];
-      const why = app.storyText(e);
+      // A harmless alert is a benign trigger: the rule worked as written (rule 4).
+      const why = mal ? app.storyText(e) : `${app.storyText(e)} ${t('matched.trigger')}`;
       let text;
       if (verdict === 'escalate') text = correct ? t('feedback.rightEscalate', why) : t('feedback.wrongEscalate', why);
       else text = correct ? t('feedback.rightClose', why) : t('feedback.wrongClose', why);
@@ -116,12 +120,19 @@ export function triageScreen(app, ctx) {
       draw();
     }
 
+    function nextOpen(fromId) {
+      const list = triage.tickets;
+      const i = list.findIndex((tk) => tk.id === fromId);
+      const after = [...list.slice(i + 1), ...list.slice(0, i)];
+      return after.find((tk) => !triage.verdicts.has(tk.id))?.id || null;
+    }
+
     function ticketRow(ticket) {
       const a = ticket.alerts[0];
       const v = triage.verdicts.get(ticket.id);
       const by = triage.handledBy.get(ticket.id);
       const tags = [];
-      if (ticket.alerts.length > 1) tags.push(h('span.tag', t('triage.count', ticket.alerts.length)));
+      if (ticket.alerts.length > 1) tags.push(h('span.tag', { title: t('triage.aggregatedNote', ticket.alerts.length) }, t('triage.count', ticket.alerts.length)));
       if (a.origin === 'archive') tags.push(h('span.tag', t('triage.tags.archive', a.archiveNight)));
       if (a.origin === 'hids') tags.push(h('span.tag', t('triage.tags.hids')));
       if (unusual(ticket)) tags.push(h('span.tag.unusual', t('triage.tags.unusual')));
@@ -156,7 +167,7 @@ export function triageScreen(app, ctx) {
         const have = triage.has(id, type);
         const shared = triage.shared.get(id).has(type);
         return button(
-          [h('span', t(`triage.evidence.${type}`)), h('span.cost', have ? (shared ? t('triage.evidence.shared') : '✓') : t('triage.evidence.cost', triage.costOf(type)))],
+          [h('span.ev-name', h('span', t(`triage.evidence.${type}`)), h('span.ev-what', t(`triage.evidenceWhat.${type}`))), h('span.cost', have ? (shared ? t('triage.evidence.shared') : '✓') : t('triage.evidence.cost', triage.costOf(type)))],
           () => buy(id, type),
           `evidence${have ? ' have' : ''}`,
           { disabled: have || !triage.canBuy(id, type) ? true : null, 'data-evidence': type }
@@ -179,14 +190,17 @@ export function triageScreen(app, ctx) {
         { 'aria-label': a.msg },
         wide() ? null : button(t('triage.backToQueue'), () => { selected = null; draw(); }, 'ghost small', { 'data-testid': 'back-to-queue' }),
         h('p.alert-head', h('span.prio', { class: `p${a.priority}` }), h('span', t('triage.priority', a.priority))),
-        h('pre.mono.alert-line', fastAlert(a, rule)),
+        h('pre.mono.alert-line', fastAlert(a, rule, ev)),
         notes,
-        ticket.alerts.length > 1 ? h('p.note', t('triage.count', ticket.alerts.length)) : null,
+        ticket.alerts.length > 1 ? h('p.note', t('triage.aggregatedNote', ticket.alerts.length)) : null,
         h('div.evidence-buttons', evButtons),
+        ctx.tools.has('zeek') ? h('p.hint', t('triage.zeekNote')) : null,
         shown,
         !done && !triage.hasAnyEvidence(id) ? h('p.hint', t('triage.needEvidence')) : null,
         verdicts,
-        fb ? h('p.feedback', { class: fb.correct ? 'right' : 'wrong', role: 'status' }, fb.text) : null
+        done ? null : h('p.hint', t('triage.verdictHint')),
+        fb ? h('p.feedback', { class: fb.correct ? 'right' : 'wrong', role: 'status' }, fb.text) : null,
+        done && nextOpen(id) ? button(t('triage.nextTicket'), () => { selected = nextOpen(id); draw(true); }, 'secondary', { 'data-testid': 'next-ticket' }) : null
       );
     }
 
@@ -205,17 +219,18 @@ export function triageScreen(app, ctx) {
       }, over ? 'primary' : 'secondary', { 'data-testid': 'end-shift' }));
       const confirm = confirmEnd && !over ? h('div.confirm', h('p', t('triage.endShiftConfirm', open)), h('div.actions', button(t('ui.continue'), () => finish(), 'primary', { 'data-testid': 'confirm-end' }), button(t('ui.back'), () => { confirmEnd = false; draw(); }, 'ghost'))) : null;
       const list = triage.tickets.length
-        ? h('ol.queue', { 'aria-label': t('triage.heading') }, triage.tickets.map(ticketRow))
+        ? h('div', h('p.queue-count', t('triage.queueCount', triage.tickets.length, open)), h('ol.queue', { 'aria-label': t('triage.heading') }, triage.tickets.map(ticketRow)))
         : h('p.lead', t('triage.empty'));
+      const key = h('p.score-key', t('triage.scoreKey'));
       const outNote = triage.minutesLeft < triage.cheapest && open ? h('p.note', t('triage.outOfMinutes')) : null;
       const sel = selected ? triage.ticket(selected) : null;
       const header = h('header.phase-head', h('p.kicker', ctx.label), h('h2.display', t('triage.heading')));
       if (wide()) {
-        app.render(header, clock, confirm, outNote, h('div.triage-grid', h('div.queue-col', list), h('div.detail-col', sel ? detail(sel) : h('p.hint', triage.tickets.length ? t('triage.pick') : ''))));
+        app.render(header, clock, key, confirm, outNote, h('div.triage-grid', h('div.queue-col', list), h('div.detail-col', sel ? detail(sel) : h('p.hint', triage.tickets.length ? t('triage.pick') : ''))));
       } else if (sel) {
         app.render(clock, detail(sel));
       } else {
-        app.render(header, clock, confirm, outNote, triage.tickets.length <= 1 && triage.tickets.length ? h('p.hint', t('triage.nearlyEmpty')) : null, list);
+        app.render(header, clock, key, confirm, outNote, triage.tickets.length <= 1 && triage.tickets.length ? h('p.hint', t('triage.nearlyEmpty')) : null, list);
       }
       if (focusDetail) app.panel.querySelector('.detail [data-evidence]:not([disabled]), .detail button')?.focus({ preventScroll: false });
     }

@@ -55,7 +55,7 @@ export function titleScreen(app) {
 
 export async function endScreen(app) {
   const c = app.save.campaign;
-  app.setBar(t('meta.title'));
+  app.setBar('');
   await new Promise((resolve) => {
     app.render(
       h('header.phase-head', h('h2.display', t('end.heading'))),

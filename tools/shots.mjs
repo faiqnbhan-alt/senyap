@@ -122,6 +122,7 @@ async function run(size) {
 
   for (let night = 1; night <= 6; night++) {
     await phase('tune');
+    await page.waitForTimeout(500); // let the morning palette fade back to night
     if (night === 3) {
       for (const s of ['src', 'dport', 'dsize']) await click(`button.tok.slot[data-slot="${s}"]`);
     }
