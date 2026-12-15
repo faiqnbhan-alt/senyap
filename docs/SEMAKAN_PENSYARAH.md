@@ -13,7 +13,8 @@ The exact wording of every sentence is in `content/en.js` (English) and `content
 | A3 | False positive: an alert, but no incident; it costs analyst time that real alerts needed. | Dawn cell, codex, night 3 summary “Minutes spent on false positives” | S59–S60 | [ ] | |
 | A4 | True negative: no alert and no incident. | Dawn cell, codex | S59–S60 | [ ] | |
 | A5 | False negative: no alert, but there was an incident; nobody knows, so damage can continue for a long time. | Dawn cards, codex | S59–S60 | [ ] | |
-| A6 | An issued alert can only be TP or FP; TN and FN describe the absence of an alert. (Corrects S59, which says an issued alert gets one of four classifications.) | Matrix layout; codex | S59 (corrected) | [ ] | |
+| A6 | An issued alert can only be TP or FP; TN and FN describe the absence of an alert. (Corrects S59, which says an issued alert gets one of four classifications.) | Matrix layout; codex notes under “True positive” and “False positive” | S59 (corrected) | [ ] | |
+| A6a | When an attack raised an alert but nobody escalated it, it was not contained: “an alert only helps if someone acts on it”. Score line reads “Attacks not contained”. | Dawn; summary | S61 | [ ] | |
 | A7 | A true positive the analyst closes stays a true positive, “closed by mistake”; it is not a false negative. An unopened one is “true positive, never opened”. | Dawn TP cell detail; codex “True positive, closed by mistake” | Follows from S59 (class depends on alert + incident) | [ ] | |
 | A8 | A benign trigger is harmless activity that matched the rule; the rule worked as written and the alert is still a false positive. | Triage feedback; codex “Benign trigger” | S59 | [ ] | |
 | A9 | Detecting is not stopping: an attack is contained only when the analyst escalates it. | Scoring; feedback “Escalated: Tier 2 will contain it”; codex “Escalation” | S61 | [ ] | |
@@ -32,13 +33,15 @@ The exact wording of every sentence is in `content/en.js` (English) and `content
 
 | # | Claim | Where | Source | OK? | Comment |
 |---|---|---|---|---|---|
-| B1 | Session data is a record of a conversation: five-tuple (source/destination address and port, protocol), timing, bytes. No content. Shown in Zeek conn.log field names (ts, uid, id.orig_h, id.orig_p, id.resp_h, id.resp_p, proto, service, duration, orig_bytes, resp_bytes). | Triage evidence; codex | S6–S7 | [ ] | |
+| B1 | Session data is a record of a conversation: five-tuple (source/destination address and port, protocol), timing, bytes. No content. Shown in Zeek conn.log field names (ts as epoch seconds, uid, id.orig_h, id.orig_p, id.resp_h, id.resp_p, proto, service, duration, orig_bytes, resp_bytes); `service` comes from protocol analysis, not the port; for ICMP the port fields hold type and code. | Triage evidence; codex | S6–S7 | [ ] | |
+| B1a | Slide 7 glosses `id.resp_p` as the responding host's protocol; it is the responding host's port. | Codex note under “Session data” | S7 (corrected) | [ ] | |
 | B2 | Transaction data is the requests and replies exchanged within a session. | Triage evidence; codex | S8 | [ ] | |
 | B3 | Full packet capture holds everything, including content; most detailed and most expensive to store and search. Costs 8 minutes in the game (the most). | Triage evidence; codex | S9 | [ ] | |
 | B4 | Statistical data is derived from other data, e.g. normal ranges; far-from-normal traffic deserves a look but unusual is not proof. | Baseline tool; codex | S10–S11 | [ ] | |
 | B5 | Host logs are kept by the host; with an agent they are sent to a central server; a device without an agent sends nothing. | Triage “Host log”; codex | S13 | [ ] | |
 | B6 | Syslog PRI = facility × 8 + severity; severity 5 (Notice) means “normal but significant condition”. (Corrects S16, which prints a stray quiz question in that row.) Host log lines use PRI 22, 30, 38, 84, 85, 133, 134. | Host log evidence; codex “Syslog severity” | S15–S16 (corrected); RFC 5424 §6.2.1 | [ ] | |
-| B7 | Alerts include the five-tuple, a timestamp and the rule that fired. Alert line printed in Snort's fast-alert format `[**] [1:sid:rev] msg [**] [Classification: …] [Priority: n] {PROTO} src:port -> dst:port`. | Triage alert line | S45, S47 | [ ] | |
+| B7 | Alerts include the five-tuple, a timestamp and the rule that fired. Alert line printed in Snort's fast-alert format `MM/DD-hh:mm:ss.uuuuuu  [**] [1:sid:rev] msg [**] [Classification: …] [Priority: n] {PROTO} src:port -> dst:port`. | Triage alert line | S45, S47 | [ ] | |
+| B8 | Session data, full packet capture, the alert line and host logs for one event all show the same moment (host log lines a second or two later); events after midnight carry the next day's date. | Triage evidence | Design; tested in `test/review.test.mjs` | [ ] | |
 
 ## C. Snort rules
 
@@ -51,7 +54,7 @@ The exact wording of every sentence is in `content/en.js` (English) and `content
 | C5 | `ip` as the protocol matches any IP traffic; ports only apply to tcp and udp (the game never prints ports in an `ip` rule). | Empty protocol slot | S52; docs.snort.org (protocols) | [ ] | |
 | C6 | `content:"…"` matches bytes anywhere in the payload; `|28|` is hex (so `uid=0|28|root|29|` = `uid=0(root)`). Content matching is case-sensitive. | Tiles; codex | S5, S55 | [ ] | |
 | C7 | `dsize` tests the payload size (`dsize:<64`, `dsize:>400`). | Tiles | docs.snort.org (dsize) | [ ] | |
-| C8 | Local rules use sid 1,000,000 and above (the game uses 1000001); rev goes up by one each time the rule changes. | Rule line; codex “sid and rev” | S55; docs.snort.org (sid, rev) | [ ] | |
+| C8 | Snort reserves sid 0–999,999; local rules start at 1,000,000 (the game uses 1000001). rev is the rule's revision, raised by one (by convention) each time the rule changes. Slide 5's sid 2100498 is above 1,000,000 but comes from a published ruleset, not a local rule. | Rule line; codex “sid and rev” | S55; docs.snort.org (sid, rev) | [ ] | |
 | C9 | classtype `trojan-activity` = “A Network Trojan was detected”, priority 1 (high). | Alert line; queue colour | S55; docs.snort.org (classtype) | [ ] | |
 | C10 | S5's `ATTACK\_RESPONSE` and `fast\_pattern` backslashes are typesetting errors, not Snort syntax. | Codex note under “Snort rule” | S5 (corrected) | [ ] | |
 | C11 | PulledPork downloads and updates Snort rules automatically. | Tool; codex | S40, S54 | [ ] | |
@@ -61,7 +64,7 @@ The exact wording of every sentence is in `content/en.js` (English) and `content
 | # | Claim | Where | Source | OK? | Comment |
 |---|---|---|---|---|---|
 | D1 | Zeek is a network security monitor that logs sessions and transactions with scripts (policies) rather than signatures. In the game it halves the cost of session and transaction data. | Tool; codex | S41, S43 | [ ] | |
-| D2 | Wazuh is a host-based IDS that uses agents and replaces OSSEC in Security Onion. In the game, once a night it raises a host alert for one attack the network rule missed on a host with an agent. | Tool; codex | S13, S41–S42 | [ ] | |
+| D2 | Wazuh is a host-based IDS that uses agents; a fork of OSSEC, it replaced OSSEC in Security Onion 2.0–2.3, and Security Onion 2.4 (2023) replaced it with Elastic Agent. In the game, once a night it raises a host alert for the first attack the network rule missed on a host with an agent. | Tool; codex | S13, S41–S42; Security Onion blog, 28 Mar 2023 | [ ] | |
 | D3 | SIEM collects, normalises, correlates and aggregates events and reports on them. Aggregation collapses duplicate alerts into one with a count; correlation links events from related sources. | Tools; codex | S18 | [ ] | |
 | D4 | S18's figure labelled “SIEM Inputs and Outputs” actually shows symmetric and asymmetric encryption. | Codex note under “SIEM” | S18 (corrected) | [ ] | |
 | D5 | Security Onion 2 (2020) removed Sguil, Squert and CapME and uses Suricata instead of Snort; the game uses Snort syntax because the course examines it. | Codex “Security Onion” | S38–S43 (corrected); Security Onion blog, 16 Oct 2020 | [ ] | |

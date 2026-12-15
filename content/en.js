@@ -233,7 +233,7 @@ export default {
         return `Your rule required a source in ${r.required}. This one’s source was ${r.actual}${r.actual.startsWith('10.') ? ', inside our network' : ''}${way}.`;
       case 'dst': return `Your rule required a destination in ${r.required}. This one’s destination was ${r.actual}${way}.`;
       case 'dir': return `Your rule only watched one direction (->). This one flowed the other way, ${r.actual}.`;
-      case 'dport': return `Your rule required destination port ${r.required}. This one’s was ${r.actual}${way}.`;
+      case 'dport': return `Your rule required destination port ${r.required}. This one’s destination port was ${r.actual}${way}.`;
       case 'content': return `Your rule required the content “${r.required}”. This one carried “${r.actual}”.`;
       case 'dsize':
         if (r.required.startsWith('<')) return `Your rule required a payload smaller than ${r.required.slice(1)} bytes. This one carried ${r.actual} bytes.`;
@@ -337,7 +337,7 @@ export default {
     aggregation: { name: 'SIEM aggregation', desc: 'Alerts with the same rule, source and destination collapse into one ticket with a count.' },
     correlation: { name: 'SIEM correlation', desc: 'Tickets from the same source address are linked: pulling one type of evidence on a ticket pulls the same type for its linked tickets at no extra cost.' },
     pulledpork: { name: 'PulledPork', desc: 'Each night’s rule update from PulledPork brings a newly published rule; you may borrow one of its clauses (one extra tile in your tray).' },
-    baseline: { name: 'Baseline (statistical data)', desc: 'Marks alerts whose packet size is far outside the normal range. Unusual is not proof, and it is sometimes wrong.' },
+    baseline: { name: 'Baseline (statistical data)', desc: 'Marks alerts whose packet size is outside the normal range (more than 2 standard deviations). Unusual is not proof, and it is sometimes wrong.' },
     archive: { name: 'Archive', desc: 'Once per run, replay your current rule over every past night to see what it would have alerted on.' },
     tier2: { name: 'Tier 2 on call', desc: 'Once a night, hand one ticket to a senior analyst at no minute cost.' },
     owned: 'Your tools',
@@ -475,7 +475,7 @@ export default {
       conservative: { term: '“Overly conservative” rules', def: 'Means leaning towards alerting: some alerts on innocent traffic are better than rules that miss malicious traffic. It does not mean alerting less.', slide: 'S57, S68', note: 'Slides 57 and 68 stop at “should be overly conservative”; Cisco’s full course text gives the reason above.' },
       fpr: { term: 'False positive rate', def: 'FP ÷ (FP + TN): the share of harmless events that raised an alert.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
       shareReal: { term: 'Share of alerts that were real', def: 'TP ÷ (TP + FP), also called precision. It falls when harmless traffic grows relative to attacks, even if the false positive rate stays the same.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
-      baseRate: { term: 'Base-rate effect', def: 'When attacks are rare among all events, even a low false positive rate can mean most alerts are false, at the same false positive rate and detection rate.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
+      baseRate: { term: 'Base-rate effect', def: 'When attacks are rare among all events, even a low false positive rate can mean most alerts are false. At the same false positive rate and detection rate, the rarer attacks are, the larger the share of false alerts.', slide: '–', source: 'Axelsson (2000), ACM TISSEC 3(3)' },
       rsa: { term: 'Retrospective security analysis', def: 'Running new rules or intelligence over archived data, to find false negatives that happened long ago.', slide: 'S62' },
       evasion: { term: 'Evasion', def: 'Attackers vary the features of their attacks to slip past rules. A rule that depends on one narrow feature is easy to dodge.', slide: 'S68' },
       zeek: { term: 'Zeek', def: 'A network security monitor that logs sessions and transactions, mainly through scripts (policies) rather than signatures.', slide: 'S41, S43' },
@@ -483,7 +483,7 @@ export default {
       siem: { term: 'SIEM', def: 'Security information and event management: collects, normalises, correlates and aggregates events and reports on them.', slide: 'S18', note: 'The figure on slide 18 is labelled “SIEM Inputs and Outputs” but shows symmetric and asymmetric encryption.' },
       pulledpork: { term: 'PulledPork', def: 'A rule-management tool that downloads and updates Snort rules automatically.', slide: 'S40, S54' },
       tiers: { term: 'Tier 1 and Tier 2', def: 'Tier 1 analysts work the alert queue; suspected incidents go to Tier 2 and above to investigate and contain.', slide: 'S57, S61' },
-      securityOnion: { term: 'Security Onion', def: 'A Linux suite of monitoring tools. Security Onion 2 (2020) removed Sguil, Squert and CapME and uses Suricata, not Snort. SENYAP uses Snort syntax because your course examines it.', slide: 'S38–S43', source: 'Security Onion 2 documentation' },
+      securityOnion: { term: 'Security Onion', def: 'A Linux suite of monitoring tools. Security Onion 2 (2020) removed Sguil, Squert and CapME and uses Suricata, not Snort. SENYAP uses Snort syntax because your course examines it.', slide: 'S38–S43', source: 'Security Onion blog, 16 Oct 2020' },
     },
     examples: {
       alert: (x) => `Night ${x.night}, ${x.clock}: sid ${x.sid} on ${x.src} → ${x.dst}:${x.dport}.`,

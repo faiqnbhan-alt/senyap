@@ -31,6 +31,8 @@ npm test             # engine tests (truth table, rule 9 property test, Snort va
 npm run balance      # 500 seeds per strategy through the real engine
 npm run shots        # plays the whole game at 1280x720 and 390x844, saves screenshots to shots/
 npm run perf         # frame times with 120 events on screen
+npm run size         # total download (limit 2 MB)
+npm run offline      # reload with the network cut: the game must still start
 node tools/summarise.mjs results.txt   # summarise classmates' before/after check lines
 ```
 

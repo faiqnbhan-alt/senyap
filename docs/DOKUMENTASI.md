@@ -45,7 +45,7 @@ Enam malam, setiap satu satu idea baharu: (1) *alert* perlukan bukti, TP lawan F
 
 ## 5. Pengujian
 
-- `npm test`: 49 ujian unit (jadual kebenaran, peraturan 3, ujian sifat untuk peraturan 9 ke atas peraturan dan peristiwa rawak, kedua-dua formula peraturan 8, kesahihan sintaks Snort untuk setiap kombinasi jubin yang boleh dicapai, keputusan sama untuk *seed* yang sama).
+- `npm test`: 58 ujian unit (jadual kebenaran, peraturan 3, ujian sifat untuk peraturan 9 ke atas peraturan dan peristiwa rawak, kedua-dua formula peraturan 8, kesahihan sintaks Snort untuk setiap kombinasi jubin yang boleh dicapai, keputusan sama untuk *seed* yang sama).
 - `npm run balance`: 500 *seed* bagi setiap strategi melalui enjin sebenar. Kedua-dua hujung (tiada *rule*, *alert* untuk semua) mendapat skor negatif; *rule* pertengahan menang pada malam biasa; pada malam 4 peratusan *alert* yang benar jatuh manakala kadar FP kekal.
 - `npm run shots`: Playwright memainkan keseluruhan kempen pada 1280×720 dan 390×844, menyimpan tangkapan skrin dan menyemak ralat *console*, permintaan gagal, teks melimpah dan kawalan di luar skrin.
 - `npm run perf`: kadar bingkai dengan 120 peristiwa di skrin.
@@ -64,4 +64,5 @@ Bukti penuh: `docs/EVIDENCE.md`.
 - [ ] Cisco Networking Academy. *Cybersecurity Essentials 3.0*, Modul 20–21 (slaid Minggu 9).
 - [ ] Snort. *Snort 3 Rule Writing Guide*, https://docs.snort.org/ (halaman `sid`, `rev`, `classtype`, `dsize`, *directions*, *protocols*, *ports*; dibuka 16 Dis 2026).
 - [ ] Gerhards, R. (2009). RFC 5424: *The Syslog Protocol*, bahagian 6.2.1 (maksud *severity* 5, *Notice*; formula PRI), https://www.rfc-editor.org/rfc/rfc5424.
+- [ ] Security Onion Solutions (28 Mac 2023). Pengumuman beta Security Onion 2.4, https://blog.securityonion.net/2023/03/security-onion-24-beta-release-now.html (Elastic Agent menggantikan Wazuh).
 - [ ] Security Onion Solutions (16 Okt 2020). “Security Onion 2 has reached General Availability”, https://blog.securityonion.net/2020/10/security-onion-2-has-reached-general.html (Suricata menggantikan Snort; Sguil, Squert dan CapME dibuang).

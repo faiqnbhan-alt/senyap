@@ -8,16 +8,16 @@ Status key: [x] done, [ ] to do, [~] in progress.
 - [x] Engine: seeded RNG, events, rules and tiles, matching, Snort output and validator, evidence, triage, scoring
 - [x] Tests: truth table, rule 3, rule 9 property test, rule 8 formulas, Snort validity of every reachable tile combination, determinism
 - [x] Balance script through the real engine
-- [ ] Nights 1 and 2 complete in the browser: scene, triage, finished dawn with art and sound
-- [ ] Play nights 1 and 2, screenshots, iterate until the night 2 reveal lands
-- [ ] Nights 3 to 6
-- [ ] Tools (all eight)
-- [ ] Endless, daily shift, personal record
-- [ ] Before-and-after check, `tools/summarise.mjs`
-- [ ] `npm run shots` (Playwright, both sizes), performance measurement
-- [ ] Concept review subagent, screenshot-only review subagent
-- [ ] Docs: SEMAKAN_PENSYARAH, DOKUMENTASI, VIDEO_SCRIPT, EVIDENCE, README
-- [ ] Malay content (`content/ms.js`) and language switch
+- [x] Nights 1 and 2 complete in the browser: scene, triage, finished dawn with art and sound
+- [x] Play nights 1 and 2, screenshots, iterate until the night 2 reveal lands (sticky matrix during the reveal, silence, window highlight, "a quiet night proves nothing", slide 57 note, near miss limited to one clause)
+- [x] Nights 3 to 6
+- [x] Tools (all eight)
+- [x] Endless, daily shift, personal record
+- [x] Before-and-after check, `tools/summarise.mjs` (+ tests)
+- [x] `npm run shots` (Playwright, both sizes, English and Malay), `npm run perf`, `npm run size`, `tools/offline.mjs`
+- [x] Concept review subagent (all errors and misleading items fixed; regression tests in `test/review.test.mjs`), screenshot-only review subagent (bugs fixed)
+- [x] Docs: SEMAKAN_PENSYARAH, DOKUMENTASI, VIDEO_SCRIPT, EVIDENCE, README
+- [x] Malay content (`content/ms.js`) and language switch: **draft, needs your proofreading**
 
 ## Design decisions
 
@@ -32,13 +32,18 @@ Status key: [x] done, [ ] to do, [~] in progress.
 9. **Night 2 scenario.** Four attacks: one standard (alerts), one on port 4444, one large upload (fails `dsize:<64`), one on port 6201. The handover rule really had zero false positives on night 1, so the previous shift was telling the truth about last night. The night-1 rule would have caught all four. Tested in `test/campaign.test.mjs`.
 10. **Night 3.** Kelip also works from inside (10.0.4.23). Catching it means loosening the source, which lets the authorised scanner's 12 probes in. The `!10.0.5.9` tile arrives only after night 3, and night 3's near miss names it.
 11. **Night 4 = the balance "night 4" spec exactly** (120 events, 5 attacks, same benign mix), so `npm run balance` verifies the night players see.
-12. **Night 5 (retrospective analysis).** The archive holds the player's nights 1 to 4 and four earlier nights from the previous shift (never reviewed). New matches that raised no alert at the time go into the queue tagged "archive". Escalating an archived attack scores +50 (contained late). Attacks the player already saw at dawn are shown as such.
+12. **Night 5 (retrospective analysis).** The archive holds the player's nights 1 to 4 and four earlier nights from the previous shift (never reviewed). New matches that raised no alert at the time go into the queue tagged "archive". Escalating an archived attack scores +25 (contained late; first set at +50, halved because it swamped the night's score). Attacks the player already saw at dawn are shown as such.
 13. **Night 6.** Three waves. Before waves 2 and 3, the attacker changes the attribute behind the most specific evadable clause of the rule in force (specificity = share of an ordinary night's traffic that satisfies the clause alone). Direction and destination cannot be evaded (the target is inside); `!10.0.5.9` cannot be evaded. The player may retune between waves.
 14. **Dawn is omniscient** (game truth), consistently. Retrospective analysis in night 5 is honest because the archive also holds the previous shift's unreviewed nights.
 15. **Priority colour** comes from the rule's classtype through Snort's default classification.config (`trojan-activity` = priority 1). All alerts from the player's rule share it, so benign triggers arrive looking urgent: rule 7.
 16. **Scoring** as in the brief, plus +50 for an archived attack escalated in night 5. Wrong escalation is counted per ticket (one analyst action).
 17. **Analyst model for balance**: "careful" (session data, then transaction data, then a correct verdict: 6 minutes a ticket). Session data alone has no content and cannot settle a verdict.
 18. **Before-and-after check** is offered on the title screen before night 1 as an equal choice beside "Start", so play still starts within ten seconds.
+20. **Tiles** can be tapped or dragged onto the rule line (drag with mouse or pen; on touch screens a tap, so the panel still scrolls).
+21. **Night 4 comparison** uses 30 simulated ordinary nights, so the reference rate is not noisy; the message is chosen from the numbers (base-rate fall, no fall in a small sample, or a rule tight enough that almost nothing harmless alerts).
+22. **Near misses** only suggest a single-clause change, drawn from the tiles the player will have the next night (so night 3 can name `!10.0.5.9`).
+23. **Screenshot-review suggestions not taken**, because they conflict with the brief: a tutorial primer before night 1 ("no tutorial screens"), and naming "false negative" from night 1 (it must first appear at night 2's dawn). Short inline hints were added instead (what each evidence type holds, what Escalate and Close do, the score key).
+24. **Evidence clock.** Every evidence type for one event uses the same moment; Zeek `ts` is epoch seconds; dates are real (campaign night 1 is the evening of 3 November 2026).
 19. **Git identity** is a local placeholder (`SENYAP dev <dev@senyap.invalid>`) so no personal email is published. Change it before pushing if you want commits linked to your GitHub account.
 
 ## Research file

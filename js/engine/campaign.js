@@ -247,7 +247,8 @@ export function dailySeed(dateStr) {
 export function dailyEvents(dateStr) {
   const seed = dailySeed(dateStr);
   const spec = endlessSpec(3, seed);
-  return generateNight({ id: 'd', night: 50, ...spec }, seed);
+  // Logs carry the real calendar date of the shift (the evening of dateStr).
+  return generateNight({ id: 'd', night: 50, ...spec }, seed).map((e) => ({ ...e, date: dateStr }));
 }
 
 /** Four symbols plus counts, spoiler-free: no times, hosts, ports or clauses. */

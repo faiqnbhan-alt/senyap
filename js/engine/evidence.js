@@ -29,8 +29,10 @@ function dayIndex(night) {
 /** The event's moment, offset by `plus` seconds. One source of truth for every evidence type. */
 export function momentOf(e, plus = 0) {
   const sec = new Rng(`sec:${e.night}:${e.id}:${e.sport}`).int(0, 59);
-  const totalSec = Math.floor((NIGHT_START_MIN + e.t * NIGHT_LENGTH_MIN) * 60) + sec + plus;
-  const ms = Date.UTC(2026, 10, 2 + dayIndex(e.night), 0, 0, 0) + totalSec * 1000;
+  // Whole minutes match the ticket clock (clockOf); the seconds are the event's own.
+  const totalSec = Math.floor(NIGHT_START_MIN + e.t * NIGHT_LENGTH_MIN) * 60 + sec + plus;
+  const base = e.date ? Date.parse(`${e.date}T00:00:00Z`) : Date.UTC(2026, 10, 2 + dayIndex(e.night), 0, 0, 0);
+  const ms = base + totalSec * 1000;
   const d = new Date(ms);
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const mm = String(d.getUTCMinutes()).padStart(2, '0');
@@ -100,6 +102,8 @@ export function sessionOf(e) {
 
 const SCAN_REPLY = { 80: 'HTTP/1.1 400 Bad Request', 25: '500 5.5.2 Error: bad syntax', 445: '(SMB: connection reset)', 22: 'Invalid SSH identification string.', 6001: '(X11: connection closed)', 5432: '(PostgreSQL: invalid startup packet)', 9100: '(printer: no reply)', 554: 'RTSP/1.0 400 Bad Request', 6200: '(sandbox: probe logged)' };
 const SCAN_LOGGER = { 80: 'httpd', 25: 'postfix/smtpd[331]', 445: 'smbd', 22: 'sshd[1201]', 6001: 'xserver', 5432: 'postgres[612]', 9100: 'lpd', 554: 'rtspd', 6200: 'sandbox[77]' };
+/** PRI per program, consistent with how the same program logs elsewhere (facility * 8 + severity 6, info). */
+const SCAN_PRI = { 25: 22, 22: 38, 80: 30, 445: 30, 6001: 38 };
 
 function dnsAnswer(e) {
   const m = /(\d+\.\d+\.\d+\.\d+)/.exec(e.payload);
@@ -174,7 +178,7 @@ export function hostLogOf(e) {
       return lines;
     }
     case 'scan':
-      return [syslog(134, e, 1, n, `${SCAN_LOGGER[e.dport] || 'service'}: unrecognised input from 10.0.5.9 ("KLP1 PROBE vulncheck job=8812")`)];
+      return [syslog(SCAN_PRI[e.dport] || 134, e, 1, n, `${SCAN_LOGGER[e.dport] || 'service'}: unrecognised input from 10.0.5.9 ("KLP1 PROBE vulncheck job=8812")`)];
     case 'sandbox':
       return [syslog(133, e, 1, n, `sandbox[77]: feed ${s.site} case 3311: replayed captured sample inside the emulator`)];
     case 'web': case 'tls': case 'out':

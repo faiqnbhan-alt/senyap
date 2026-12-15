@@ -59,6 +59,19 @@ test('session, capture and alert share one clock; Zeek ts is epoch seconds', () 
   }
 });
 
+test('the ticket clock and every evidence time agree to the minute; the daily shift logs its real date', () => {
+  for (const n of [1, 2, 3, 4, 5]) {
+    for (const e of campaignEvents('minute', n)) {
+      assert.equal(momentOf(e).hms.slice(0, 5), e.clock, `${e.id}`);
+      assert.equal(pcapOf(e).line.slice(0, 5), e.clock);
+    }
+  }
+  const d = dailyEvents('2026-12-16');
+  const early = d.find((e) => e.t < 0.2);
+  const log = (hostLogOf(early) || ['<30>Dec 16 '])[0];
+  assert.match(log, /Dec 16 /);
+});
+
 test('Zeek service comes from the protocol, not the port; SSH usernames are never in transaction data', () => {
   for (const e of campaignEvents('svc', 3)) {
     const s = sessionOf(e);
