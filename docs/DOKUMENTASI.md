@@ -2,7 +2,8 @@
 
 **Kursus:** Cybersecurity Essentials (Minggu 9: *Network Security Data* dan *Evaluating Alerts*)
 **Bentuk:** Permainan pelayar satu pemain, dimainkan terus di GitHub Pages
-**Pautan:** *(isi pautan GitHub Pages dan repositori anda)*
+**Pautan permainan:** https://faiqnbhan-alt.github.io/senyap/
+**Repositori:** https://github.com/faiqnbhan-alt/senyap
 
 ## 1. Konsep
 
